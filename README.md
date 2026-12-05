@@ -15,6 +15,8 @@ and, with a Corsair iCUE LINK cooler, liquid temperature, pump and fans.</p>
 
 The interface is in English and Italian: by default it follows the Windows display language.
 
+What comes next is in the [roadmap](ROADMAP.md).
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit. .NET Framework 4.8 and the WebView2 runtime are already part of Windows.
@@ -51,6 +53,8 @@ Use **Report a problem** in the app's settings or tray menu: it opens a
 details filled in. If the CPU shows no temperature, press **Repair** on the driver banner first.
 
 ## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build and contribute, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 - `src/TitanMon`: the app (.NET Framework 4.8, WinForms + WebView2), interface in `ui/`.
 - `installer`: install, uninstall and `update.ps1`, which installs a verified release and restores
