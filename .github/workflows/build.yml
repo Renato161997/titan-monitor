@@ -30,7 +30,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -Scope CurrentUser -Force -RequiredVersion 1.23.0
-          $found = Invoke-ScriptAnalyzer -Path installer, tools -Recurse -Severity Error
+          $found = 'installer', 'tools' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Severity Error }
           $found | Format-Table -AutoSize | Out-String | Write-Host
           if ($found) { throw "$($found.Count) PowerShell error(s)" }
       - name: Workflow and issue form YAML
