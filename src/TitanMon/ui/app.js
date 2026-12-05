@@ -266,7 +266,7 @@ function renderComponent(el, kind, name, temp, max, color, rows) {
     q("k" + i).textContent = k;
     q("v" + i).innerHTML = val(v, unit, d);
     const bar = q("b" + i);
-    bar.hidden = !scale;
+    bar.style.visibility = scale ? "" : "hidden";
     if (scale) bar.firstElementChild.style.width = ok(v) ? clamp(v / scale * 100, 0, 100) + "%" : "0";
   });
 }
@@ -398,18 +398,33 @@ const sparks = {
     const from = h.t.length ? h.t[h.t.length - 1] - 900000 : 0;
     let i = 0;
     while (i < h.t.length && h.t[i] < from) i++;
-    const liquid = h.liquid.slice(i), hasLiquid = liquid.some(ok);
-    const main = hasLiquid ? liquid : h.cpu.slice(i);
-    if (this.hasLiquid !== hasLiquid) {
-      this.hasLiquid = hasLiquid;
-      this.plot.series[1].stroke = () => (hasLiquid ? C.liquid : C.cpu);
-      this.plot.series[1].fill = () => (hasLiquid ? C.liquid : C.cpu) + "1f";
-      $("sparkMain").innerHTML = `<i style="background:${hasLiquid ? C.liquid : C.cpu}"></i>${hasLiquid ? "Liquido" : "CPU"}`;
+    // About one point every 3 px: smoother line, less work.
+    const step = Math.max(1, Math.ceil((h.t.length - i) / Math.max(60, this.el.clientWidth / 3)));
+    const pick = (arr) => {
+      const out = [];
+      for (let j = i; j < arr.length; j += step) {
+        const part = arr.slice(j, j + step).filter(ok);
+        out.push(part.length ? part.reduce((a, b) => a + b, 0) / part.length : null);
+      }
+      return out;
+    };
+    const xs = []; for (let j = i; j < h.t.length; j += step) xs.push(h.t[j] / 1000);
+    const liquid = pick(h.liquid), cpu = pick(h.cpu), pump = pick(h.pump);
+    const kind = liquid.some(ok) ? "liquid" : cpu.some(ok) ? "cpu" : "";
+    if (this.kind !== kind) {
+      this.kind = kind;
+      const color = kind === "cpu" ? C.cpu : C.liquid;
+      this.plot.series[1].stroke = () => color;
+      this.plot.series[1].fill = () => color + "1f";
+      $("sparkMain").hidden = !kind;
+      $("sparkMain").innerHTML = `<i style="background:${color}"></i>${kind === "cpu" ? "CPU" : "Liquido"}`;
     }
-    this.plot.setData([h.t.slice(i).map((t) => t / 1000), main, h.pump.slice(i)]);
-    const vals = main.filter(ok);
+    const main = kind === "liquid" ? liquid : kind === "cpu" ? cpu : liquid;
+    this.plot.setData([xs, main, pump]);
+    const vals = main.filter(ok), pv = pump.filter(ok);
     $("sparkRange").textContent = vals.length
-      ? `min ${fmt(Math.min(...vals), 1)} · max ${fmt(Math.max(...vals), 1)} °C negli ultimi 15 min` : "";
+      ? `min ${fmt(Math.min(...vals), 1)} · max ${fmt(Math.max(...vals), 1)} °C negli ultimi 15 min`
+      : pv.length ? `pompa ${fmt(Math.min(...pv))}–${fmt(Math.max(...pv))} rpm negli ultimi 15 min` : "";
   },
   resize() {
     if (this.plot && this.el.clientWidth) this.plot.setSize({ width: this.el.clientWidth, height: this.el.clientHeight });
