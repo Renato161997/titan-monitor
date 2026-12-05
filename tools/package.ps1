@@ -15,6 +15,8 @@ Get-ChildItem $bin -File | Where-Object { $_.Extension -in '.exe', '.dll', '.con
     Copy-Item -Destination $stage
 Copy-Item (Join-Path $bin 'ui') -Destination $stage -Recurse
 Copy-Item (Join-Path $root 'installer\*') -Destination $stage
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
+Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') -Destination $stage
 
 $zip = Join-Path $root "$Out\TitanMon-$Version.zip"
 if (Test-Path $zip) { Remove-Item $zip }
