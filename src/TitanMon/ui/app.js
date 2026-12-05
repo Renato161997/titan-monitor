@@ -51,7 +51,7 @@ const HIST_KEYS = Object.keys(state.hist).filter((k) => k !== "t");
 const MAX_POINTS = 3600;
 
 /* ── Navigation ─────────────────────────────────── */
-const TITLES = { panoramica: t("nav.overview"), grafici: t("nav.charts"), sensori: t("nav.sensors"), avvisi: t("nav.alerts"), impostazioni: t("nav.settings") };
+const TITLES = { panoramica: t("nav.overview"), grafici: t("nav.charts"), sensori: t("nav.sensors"), salute: t("nav.health"), sessioni: t("nav.sessions"), avvisi: t("nav.alerts"), impostazioni: t("nav.settings") };
 
 function go(page) {
   if (!TITLES[page]) return;
@@ -62,6 +62,8 @@ function go(page) {
   $("range").hidden = page !== "grafici";
   $("searchBox").hidden = page !== "sensori";
   if (page === "avvisi") { state.seenAlerts = (state.tick?.alerts || []).length; renderAlertCount(); }
+  if (page === "salute") renderHealth();
+  if (page === "sessioni") renderSessions();
   render();
   requestAnimationFrame(() => charts.resize());
 }
@@ -112,6 +114,9 @@ function onMessage(msg) {
       renderApp();
       break;
     case "nav": go(msg.page); break;
+    case "health": state.health = msg; if (state.page === "salute") renderHealth(); break;
+    case "sessions": state.sessions = msg; if (state.page === "sessioni") renderSessions(); break;
+    case "discord": toast(msg.error || t("toast.discordOk")); break;
   }
 }
 if (host) host.addEventListener("message", (e) => onMessage(typeof e.data === "string" ? JSON.parse(e.data) : e.data));
@@ -172,6 +177,8 @@ function render() {
   if (state.page === "grafici") { charts.update(); renderFans(s); }
   if (state.page === "sensori") renderSensors();
   if (state.page === "avvisi") renderAlerts(s);
+  if (state.page === "salute" && !state.healthDrawn) renderHealth();
+  if (state.page === "sessioni") renderSessionsLive();
   if (state.page === "impostazioni") renderInfo(s);
   renderAlertCount();
 }
@@ -576,6 +583,111 @@ function renderSensors() {
   $("sensorCols").innerHTML = html || `<div class="empty">${esc(t("sens.none", q))}</div>`;
 }
 
+/* ── Cooling health ─────────────────────────────── */
+const DATE = (ms) => new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+const signed = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v), d);
+
+function trendSvg(values, color) {
+  const pts = values.map((v, i) => [i, v]).filter(([, v]) => ok(v));
+  if (pts.length < 2) return "";
+  const ys = pts.map(([, v]) => v), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const x = (i) => (i / (values.length - 1)) * 100, y = (v) => 46 - ((v - lo) / span) * 40;
+  const d = pts.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+  const dots = pts.map(([i, v]) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="1.6" fill="${color}"/>`).join("");
+  return `<svg viewBox="0 0 100 50" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
+}
+
+function renderHealth() {
+  const h = state.health, grid = $("healthGrid");
+  if (!h) { grid.innerHTML = ""; return; }
+  state.healthDrawn = true;
+  const title = t(h.kind === "air" ? "h.title.air" : "h.title.liquid");
+  const chip = { ok: ["ok", t("h.ok")], warn: ["warn", t("h.warn")], collecting: ["", t("h.learning")], waiting: ["", t("h.wait")] }[h.status] || ["", ""];
+  let body = "";
+  if (h.kind === "none") body = `<p>${t("h.none")}</p>`;
+  else if (h.status === "collecting") {
+    body = `<p>${t("h.collecting", h.needed, h.baselineMinutes)}</p>
+      <div class="progress"><i style="width:${clamp(h.baselineMinutes / h.needed * 100, 2, 100)}%"></i></div>`;
+  }
+  const head = `<article class="card s12"><div class="health-head"><div><h2>${title}</h2><p>${t("h.intro")}</p>${body}</div>
+    <span class="chip ${chip[0]}">${chip[1]}</span></div></article>`;
+
+  const ref = t(h.ambient ? "h.room" : "h.idle");
+  const metrics = (h.metrics || []).map((m) => {
+    const pump = m.key === "pump";
+    const name = t("h." + m.key), desc = t("h." + m.key + "Desc", ref);
+    const v = (x) => (pump ? val(x, "rpm") : val(x, t("h.per100"), 1));
+    let delta = "";
+    if (ok(m.delta)) {
+      delta = pump ? t("h.pumpDelta", signed(m.delta, 0))
+        : Math.abs(m.delta) < 0.5 ? t("h.deltaSame")
+        : t(m.delta > 0 ? "h.deltaUp" : "h.deltaDown", fmt(Math.abs(m.delta), 1), fmt(h.power));
+    } else if (m.status === "waiting") delta = t("h.waiting");
+    const color = m.status === "warn" ? C.warn : pump ? C.pump : C.liquid;
+    const st = m.status === "warn" ? ["warn", t("h.warn")] : m.status === "ok" ? ["ok", t("h.ok")] : ["", t("h.wait")];
+    return `<article class="card s${(h.metrics.length === 3 ? 4 : 6)} metric">
+      <div class="card-head"><h2>${name}</h2><span class="chip ${st[0]}">${st[1]}</span></div>
+      <div class="d">${desc}</div>
+      <div class="vals"><div><div class="label">${t("h.ref")}</div><b>${v(m.base)}</b></div><div><div class="label">${t("h.now")}</div><b>${v(m.now)}</b></div></div>
+      <div class="delta ${m.status === "warn" ? "warn" : ""}">${delta}</div>
+      <div class="trend">${trendSvg(m.weekly || [], color)}</div>
+    </article>`;
+  }).join("");
+
+  const foot = h.kind !== "none" ? `<article class="card s12"><div class="health-foot">
+      <div>${t(h.ambient ? "h.source.room" : "h.source.idle")} ${h.baselineMinutes >= h.needed ? t("h.since", DATE(h.baselineStart), h.baselineMinutes) : ""} ${t("h.resetHint")}</div>
+      <button class="btn" id="healthReset">${t("h.reset")}</button></div></article>` : "";
+  grid.innerHTML = head + (h.status === "collecting" ? "" : metrics) + foot;
+  const btn = $("healthReset");
+  if (btn) btn.addEventListener("click", () => {
+    if (btn.dataset.armed) { send({ type: "health", action: "reset" }); btn.disabled = true; return; }
+    btn.dataset.armed = "1"; btn.textContent = t("h.confirm"); btn.classList.add("primary");
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = t("h.reset"); btn.classList.remove("primary"); } }, 4000);
+  });
+}
+
+/* ── Gaming sessions ────────────────────────────── */
+const DUR = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min` : `${min} min`);
+const WHEN = (ms) => new Date(ms).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function cmpChip(label, now, prev, d = 0) {
+  if (!ok(now) || !ok(prev)) return "";
+  const diff = now - prev;
+  if (Math.abs(diff) < (d ? 1 : 2)) return "";
+  return `<span class="chip ${diff >= 3 ? "warn" : diff <= -3 ? "ok" : ""}">${label} ${signed(diff, d)} °C</span>`;
+}
+
+function renderSessions() {
+  const s = state.sessions;
+  if (!s) return;
+  renderSessionsLive();
+  const list = s.list || [];
+  const cards = list.map((g) => {
+    const p = g.prev;
+    const cmp = p ? [cmpChip(t("s.cpu"), g.cpuMax, p.cpuMax), cmpChip(t("s.gpu"), g.gpuMax, p.gpuMax), cmpChip(t("s.liquid"), g.liquidMax, p.liquidMax, 1)].join("") : "";
+    const power = [ok(g.cpuPower) ? `CPU ${fmt(g.cpuPower)} W` : "", ok(g.gpuPower) ? `GPU ${fmt(g.gpuPower)} W` : ""].filter(Boolean).join(" · ");
+    return `<article class="card session">
+      <div class="card-head"><div><h2>${esc(g.name)}</h2><div class="when">${WHEN(g.start)}</div></div><div class="dur">${DUR(g.minutes)}</div></div>
+      <div class="nums">
+        <div class="num"><div class="label">${t("s.cpu")}</div><b>${val(g.cpuMax, "°C")}</b><small>${ok(g.cpuAvg) ? t("s.avg", fmt(g.cpuAvg) + " °C") : ""}</small></div>
+        <div class="num"><div class="label">${t("s.gpu")}</div><b>${val(g.gpuMax, "°C")}</b><small>${ok(g.hotMax) ? t("s.hot", fmt(g.hotMax) + " °C") : ok(g.gpuAvg) ? t("s.avg", fmt(g.gpuAvg) + " °C") : ""}</small></div>
+        <div class="num"><div class="label">${t("s.liquid")}</div><b>${val(g.liquidMax, "°C", 1)}</b><small>${ok(g.liquidAvg) ? t("s.avg", fmt(g.liquidAvg, 1) + " °C") : ""}</small></div>
+        <div class="num"><div class="label">${t("s.power")}</div><b>${val(ok(g.cpuPower) || ok(g.gpuPower) ? (g.cpuPower || 0) + (g.gpuPower || 0) : null, "W")}</b><small>${power}</small></div>
+      </div>
+      ${p ? `<div class="cmp">${cmp || `<span class="chip">${t("s.same")}</span>`}<span class="chip">${t("s.vsLast")}</span></div>` : ""}
+    </article>`;
+  }).join("");
+  $("sessionList").innerHTML = `<div id="sessionLive"></div>` +
+    (cards ? `<div class="sessions">${cards}</div>` : `<div class="card"><div class="empty">${t("s.none")}</div></div>`);
+  renderSessionsLive();
+}
+
+function renderSessionsLive() {
+  const el = $("sessionLive"), a = state.sessions?.active;
+  if (!el) return;
+  el.innerHTML = a ? `<div class="live"><i class="dot"></i>${esc(t("s.live", a.name, DUR(Math.max(1, Math.round((Date.now() - a.start) / 60000)))))}</div>` : "";
+}
+
 /* ── Alerts ─────────────────────────────────────── */
 const RULES = [
   { key: "pumpMin", title: t("rule.pump"), desc: t("rule.pumpDesc"), unit: "rpm", step: 50, min: 0, max: 5000, now: (s) => s.cooler.pump, d: 0 },
@@ -636,6 +748,10 @@ function renderSettings() {
   }
   $("sound").checked = !!c.sound;
   $("language").value = c.language || "auto";
+  $("sessionNotify").checked = c.sessionNotify !== false;
+  $("discordAlerts").checked = !!c.discordAlerts;
+  $("discordSessions").checked = !!c.discordSessions;
+  for (const id of ["discordUrl", "discordUser"]) if (document.activeElement !== $(id)) $(id).value = c[id] || "";
   $("autoUpdate").checked = !!c.autoUpdate;
   $("trayMetric").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === c.trayMetric));
   renderPumpHeaders();
@@ -658,6 +774,31 @@ function renderPumpHeaders() {
 
 $("sound").addEventListener("change", (e) => saveSetting("sound", e.target.checked));
 $("language").addEventListener("change", (e) => saveSetting("language", e.target.value));
+$("sessionNotify").addEventListener("change", (e) => saveSetting("sessionNotify", e.target.checked));
+$("discordAlerts").addEventListener("change", (e) => saveSetting("discordAlerts", e.target.checked));
+$("discordSessions").addEventListener("change", (e) => saveSetting("discordSessions", e.target.checked));
+const WEBHOOK = /^https:\/\/(discord|discordapp|ptb\.discord|canary\.discord)\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+const validUrl = (v) => v === "" || WEBHOOK.test(v);
+const validUser = (v) => v === "" || /^\d{5,25}$/.test(v);
+$("discordUrl").addEventListener("change", (e) => {
+  const v = e.target.value.trim();
+  e.target.classList.toggle("bad", !validUrl(v));
+  if (validUrl(v)) saveSetting("discordUrl", v);
+});
+$("discordUser").addEventListener("change", (e) => {
+  const v = e.target.value.trim();
+  e.target.classList.toggle("bad", !validUser(v));
+  if (validUser(v)) saveSetting("discordUser", v);
+});
+$("discordTest").addEventListener("click", () => {
+  const url = $("discordUrl").value.trim(), user = $("discordUser").value.trim();
+  if (!url || !validUrl(url)) { $("discordUrl").classList.add("bad"); toast(t("toast.discordBad")); return; }
+  // Save right away so the app tests what is in the fields.
+  state.settings = { ...state.settings, discordUrl: url, discordUser: validUser(user) ? user : state.settings.discordUser };
+  clearTimeout(saveTimer);
+  send({ type: "settings", ...state.settings });
+  setTimeout(() => send({ type: "discord", action: "test" }), 150);
+});
 $("autoUpdate").addEventListener("change", (e) => saveSetting("autoUpdate", e.target.checked));
 $("pumpHeader").addEventListener("change", (e) => saveSetting("pumpHeader", e.target.value));
 $("trayMetric").addEventListener("click", (e) => {

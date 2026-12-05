@@ -2,12 +2,19 @@ name: release
 on:
   push:
     tags: ['v*']
-  # Also from the Actions tab: builds main and creates the tag with the release.
+  # Also from the Actions tab: builds a branch (main by default) and creates the tag with the release.
   workflow_dispatch:
     inputs:
       version:
-        description: Versione (es. 1.0.1)
+        description: Version (for example 1.2.0)
         required: true
+      branch:
+        description: Branch to build
+        default: main
+      prerelease:
+        description: Test build (pre-release, not offered to installed apps)
+        type: boolean
+        default: false
 permissions:
   contents: write      # creates the tag and the release
   id-token: write      # signs the build provenance
@@ -25,7 +32,7 @@ jobs:
         run: '"VERSION=${{ github.ref_name }}".Replace("VERSION=v", "VERSION=") | Out-File -Append $env:GITHUB_ENV'
       - name: Clone
         shell: pwsh
-        run: git clone --depth 1 -b "${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+        run: git clone --depth 1 -b "${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "8.0.x"
@@ -48,6 +55,8 @@ jobs:
       - name: Publish
         shell: pwsh
         env:
+          BRANCH: ${{ inputs.branch }}
+          PRERELEASE: ${{ inputs.prerelease }}
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = $env:VERSION
@@ -57,5 +66,12 @@ jobs:
             if ($text -match "(?ms)^## $([regex]::Escape($v))\s*\r?\n(.*?)(?=^## |\z)") { $Matches[1].Trim() } }
           if (-not $section) { $section = "Titan Monitor $v" }
           $section | Set-Content -Encoding utf8 notes.md
-          gh release create "v$v" "dist/TitanMon-$v.zip" "dist/TitanMon-$v.zip.sha256" `
-            --repo "${{ github.repository }}" --target main --title "Titan Monitor $v" --notes-file notes.md
+          $target = if ($env:BRANCH) { $env:BRANCH } else { 'main' }
+          $flags = @()
+          if ($env:PRERELEASE -eq 'true') {
+            # Test builds: GitHub's "latest release", which installed apps follow, skips pre-releases.
+            $flags += '--prerelease'
+            "Test build. Installed apps do not update to it; install it by hand." | Set-Content -Encoding utf8 notes.md
+          }
+          gh release create "v$v" "dist/TitanMon-$v.zip" "dist/TitanMon-$v.zip.sha256" @flags `
+            --repo "${{ github.repository }}" --target $target --title "Titan Monitor $v" --notes-file notes.md

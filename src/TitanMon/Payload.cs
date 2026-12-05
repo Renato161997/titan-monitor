@@ -88,6 +88,26 @@ namespace TitanMon
             }).ToList(),
         };
 
+        public static object Health(HealthReport r) => new Dictionary<string, object>
+        {
+            ["type"] = "health",
+            ["kind"] = r.Kind,
+            ["status"] = r.Status,
+            ["ambient"] = r.Ambient,
+            ["baselineStart"] = Json.Epoch(r.BaselineStart),
+            ["baselineEnd"] = r.BaselineEnd.HasValue ? Json.Epoch(r.BaselineEnd.Value) : (long?)null,
+            ["baselineMinutes"] = r.BaselineMinutes,
+            ["needed"] = HealthModel.BaselineNeeded,
+            ["power"] = Json.R(r.TypicalPower, 0),
+            ["weeks"] = r.Weeks,
+            ["metrics"] = r.Metrics.Select(m => new Dictionary<string, object>
+            {
+                ["key"] = m.Key, ["status"] = m.Status, ["base"] = Json.R(m.Base, 2), ["now"] = Json.R(m.Now, 2),
+                ["delta"] = Json.R(m.Delta, 1), ["count"] = m.NowCount,
+                ["weekly"] = m.Weekly.Select(v => Json.R(v, 2)).ToList(),
+            }).ToList(),
+        };
+
         public static object Settings(Settings c, bool saved) => new Dictionary<string, object>
         {
             ["type"] = "settings",
@@ -104,6 +124,11 @@ namespace TitanMon
                 ["pumpHeader"] = c.PumpHeader,
                 ["autoUpdate"] = c.AutoUpdate,
                 ["language"] = c.Language,
+                ["sessionNotify"] = c.SessionNotify,
+                ["discordUrl"] = c.DiscordUrl,
+                ["discordUser"] = c.DiscordUser,
+                ["discordAlerts"] = c.DiscordAlerts,
+                ["discordSessions"] = c.DiscordSessions,
             },
         };
     }

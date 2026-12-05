@@ -17,6 +17,8 @@ namespace TitanMon
             catch { return new Dictionary<string, object>(); }
         }
 
+        public static T Deserialize<T>(string json) => Serializer.Deserialize<T>(json);
+
         public static long Epoch(DateTime t) => (long)(t.ToUniversalTime() - UnixEpoch).TotalMilliseconds;
 
         public static double? R(double? v, int digits = 1) =>

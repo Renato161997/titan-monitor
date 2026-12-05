@@ -25,8 +25,36 @@
     for (const k in s) (series[k] = series[k] || []).push(s[k] == null ? null : +s[k].toFixed(1));
   }
   onMessage({ type: "history", t: ts, series });
-  onMessage({ type: "settings", settings: { liquidMax: 45, pumpMin: 600, cpuMax: 95, gpuMax: 85, sound: true, trayMetric: "liquid", pumpHeader: "", autoUpdate: true, language: "auto" } });
+  onMessage({ type: "settings", settings: { liquidMax: 45, pumpMin: 600, cpuMax: 95, gpuMax: 85, sound: true, trayMetric: "liquid", pumpHeader: "", autoUpdate: true, language: "auto", sessionNotify: true, discordUrl: "https://discord.com/api/webhooks/0000/example", discordUser: "", discordAlerts: true, discordSessions: false } });
   onMessage({ type: "app", update: { current: "1.0.0", state: q.get("update") || "uptodate", latest: "1.1.0", notes: "- Smoother charts.\n- Pump reading fix.", url: "", error: "", auto: true }, repairing: false });
+
+  const weeks = [...Array(12)].map((_, i) => now - (11 - i) * 7 * 86400000);
+  const drift = (base, step) => [null, null, ...[...Array(10)].map((_, i) => +(base + i * step + (Math.random() - 0.5) * step).toFixed(2))];
+  const learning = q.get("health") === "learning";
+  onMessage({
+    type: "health", kind: generic ? "air" : "liquid", status: learning ? "collecting" : "warn", ambient: !generic,
+    baselineStart: now - 70 * 86400000, baselineEnd: now - 60 * 86400000, baselineMinutes: learning ? 23 : 300, needed: 60, power: 86, weeks,
+    metrics: generic ? [
+      { key: "cooler", status: "ok", base: 38.2, now: 39.0, delta: 0.7, weekly: drift(38.2, 0.08) },
+    ] : [
+      { key: "radiator", status: "warn", base: 9.1, now: 13.0, delta: 3.4, weekly: drift(9.1, 0.42) },
+      { key: "contact", status: "ok", base: 31.5, now: 32.1, delta: 0.5, weekly: drift(31.5, 0.06) },
+      { key: "pump", status: "ok", base: 2862, now: 2840, delta: -0.8, weekly: drift(2862, -2) },
+    ],
+  });
+  const ses = (name, exe, ago, min, cpu, gpu, liq, prev) => ({
+    exe, name, start: now - ago, end: now - ago + min * 60000, minutes: min,
+    cpuMax: cpu, cpuAvg: cpu - 9, gpuMax: gpu, gpuAvg: gpu - 6, hotMax: gpu + 11, liquidMax: generic ? null : liq, liquidAvg: generic ? null : liq - 1.2,
+    cpuPower: 74, gpuPower: 182, gpuPowerMax: 201, cpuLoad: 38, gpuLoad: 94, pump: 2850, fans: 1240, prev,
+  });
+  onMessage({
+    type: "sessions", active: q.get("live") ? { name: "Baldur's Gate 3", start: now - 34 * 60000 } : null,
+    list: [
+      ses("Cyberpunk 2077", "Cyberpunk2077", 3600000 * 3, 102, 78, 71, 36.4, ses("Cyberpunk 2077", "Cyberpunk2077", 86400000 * 3, 64, 75, 67, 35.1)),
+      ses("Counter-Strike 2", "cs2", 86400000, 48, 71, 63, 33.8, null),
+      ses("Baldur's Gate 3", "bg3", 86400000 * 2, 187, 74, 69, 35.6, ses("Baldur's Gate 3", "bg3", 86400000 * 6, 133, 74, 69, 35.4)),
+    ],
+  });
 
   const fans = hub === "ok" ? [1, 2, 3].map((c) => ({ name: `RX RGB · ${c}`, source: "hub", rpm: 1150 + c * 22 })) : [];
   const board = [

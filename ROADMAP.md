@@ -3,39 +3,23 @@
 Titan Monitor stays read-only and light. The goal is not more numbers but answers: whether the
 cooler is ageing, how a gaming session went, and getting told without having the app open.
 
-## Next: 1.2
+## Done in 1.2
 
-### Cooler health
+- **Cooling health:** liquid rise above the room (or the day's idle) and CPU rise above the liquid per
+  100 W, pump speed, against a reference from the first days; weekly trend and a weekly warning.
+- **Gaming sessions:** full-screen games recorded, summary and comparison with the last session.
+- **Discord alerts:** alerts, cooling warnings and session summaries, with an optional mention.
 
-Track, over weeks, how well the cooling works at the same load, and say what changed.
+## Next
 
-- How far the liquid rises above the room per watt of CPU power (radiator and fans). The room
-  temperature comes from the fans' own sensors (iCUE LINK QX) when present; otherwise the day's
-  idle liquid temperature is the reference.
-- How far the CPU sits above the liquid per watt (contact, thermal paste, pump flow).
-- Pump speed against its usual speed, and fans that stop while the others spin.
-- A reference taken over the first days of use, reset after cleaning or remounting.
-- Alerts such as "4 °C warmer than a month ago at the same load: clean the radiator".
-- On PCs without a liquid cooler, the same comparison for the CPU cooler.
-
-### Gaming sessions
-
-- A session starts when a game runs full screen and ends when it closes.
-- Summary: duration, peak and average temperatures, power and load, compared with the last
-  session of the same game.
-- Optional notification at the end of each session.
-
-### Discord alerts
-
-- Alerts and cooler health warnings sent to a Discord webhook, with an optional mention.
+- **Home Assistant:** MQTT with discovery, so sensors appear in Home Assistant without bridges.
+- **Footprint page:** the CPU and memory Titan Monitor itself uses, measured.
 
 ## Later
 
-- **Home Assistant:** MQTT with discovery, so sensors appear in Home Assistant without bridges.
 - **Prometheus:** a metrics endpoint for Grafana.
 - **Phone dashboard:** the same interface served on the local network, read-only, with an
   access code. No app to install.
-- **Footprint page:** the CPU and memory Titan Monitor itself uses, measured.
 
 ## Considering
 

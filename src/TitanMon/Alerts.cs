@@ -30,6 +30,8 @@ namespace TitanMon
         static readonly TimeSpan Repeat = TimeSpan.FromMinutes(10);
         readonly List<Rule> _rules = new List<Rule>();
         HubState? _lastHub;
+        int _stallHeld;
+        DateTime _stallFired = DateTime.MinValue;
 
         public readonly List<AlertEvent> Log = new List<AlertEvent>();
         public event Action<AlertEvent> Fired;
@@ -84,10 +86,24 @@ namespace TitanMon
                 }
             }
 
+            // A hub fan stopped while the others spin: 30 s, then at most every 10 minutes.
+            var hubFans = s.Fans.Where(f => f.Source == "hub" && f.Rpm.HasValue).ToList();
+            var stalled = hubFans.Count >= 2 ? hubFans.FirstOrDefault(f => f.Rpm < 100 && hubFans.Where(o => o != f).All(o => o.Rpm > 500)) : null;
+            _stallHeld = stalled != null ? _stallHeld + 1 : 0;
+            if (_stallHeld == 30 && DateTime.Now - _stallFired >= Repeat)
+            {
+                _stallFired = DateTime.Now;
+                Raise(Event(Severity.Warning, L.T("Fan stopped", "Ventola ferma"),
+                    L.T($"{stalled.Name} is not spinning while the other fans are.", $"{stalled.Name} è ferma mentre le altre ventole girano.")));
+            }
+
             if (_lastHub == HubState.Ok && s.Hub != HubState.Ok)
                 Raise(Event(Severity.Warning, L.T("iCUE LINK hub lost", "Hub iCUE LINK perso"), s.HubDetail));
             _lastHub = s.Hub;
         }
+
+        /// <summary>Records and announces an event that does not come from a threshold rule.</summary>
+        public void Add(Severity severity, string title, string message) => Raise(Event(severity, title, message));
 
         void Raise(AlertEvent e)
         {

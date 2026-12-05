@@ -53,6 +53,8 @@ namespace TitanMon
 
         public string CoolerName = "Corsair TITAN";
         public double? LiquidTemp, PumpRpm, FanAvgRpm;
+        /// <summary>Lowest fan sensor temperature (iCUE LINK QX): air entering the case.</summary>
+        public double? Ambient;
         public string PumpSource;
         public HubState Hub = HubState.NotFound;
         public string HubDetail = "";

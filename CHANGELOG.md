@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+- Cooling health: compares, at the same CPU load, how far the liquid rises above the room, how far
+  the CPU sits above the liquid and how fast the pump spins with a reference taken over the first
+  days. Warns once a week when the cooling is clearly worse, for example a dusty radiator.
+  The room temperature comes from iCUE LINK fan sensors when present.
+- Gaming sessions: a game running full screen is recorded; at the end a notification and the
+  Sessions page show duration, peak and average temperatures and power, compared with the last
+  session of the same game.
+- Discord: alerts, cooling warnings and, optionally, session summaries sent to a webhook, with an
+  optional mention.
+- Alert when an iCUE LINK fan stops while the others spin.
+
 ## 1.1.0
 
 - English interface, with Italian: Settings → Language. Automatic follows the Windows display
