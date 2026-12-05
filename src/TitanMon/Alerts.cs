@@ -44,21 +44,22 @@ namespace TitanMon
                 Severity = Severity.Critical,
                 HoldSeconds = 5,
                 Breached = (s, c) => s.PumpRpm.HasValue ? s.PumpRpm < c.PumpMin : (bool?)null,
-                Describe = (s, c) => Event(Severity.Critical, "Pompa lenta",
-                    $"{F(s.PumpRpm, "0")} rpm, sotto la soglia di {c.PumpMin:0}."),
+                Describe = (s, c) => Event(Severity.Critical, L.T("Pump slow", "Pompa lenta"),
+                    L.T($"{F(s.PumpRpm, "0")} rpm, below the {c.PumpMin:0} threshold.", $"{F(s.PumpRpm, "0")} rpm, sotto la soglia di {c.PumpMin:0}.")),
             });
-            _rules.Add(Over(Severity.Warning, s => s.LiquidTemp, c => c.LiquidMax, "Liquido caldo", "0.0"));
-            _rules.Add(Over(Severity.Warning, s => s.CpuTemp, c => c.CpuMax, "CPU calda", "0"));
-            _rules.Add(Over(Severity.Warning, s => s.GpuTemp, c => c.GpuMax, "GPU calda", "0"));
+            _rules.Add(Over(Severity.Warning, s => s.LiquidTemp, c => c.LiquidMax, () => L.T("Liquid hot", "Liquido caldo"), "0.0"));
+            _rules.Add(Over(Severity.Warning, s => s.CpuTemp, c => c.CpuMax, () => L.T("CPU hot", "CPU calda"), "0"));
+            _rules.Add(Over(Severity.Warning, s => s.GpuTemp, c => c.GpuMax, () => L.T("GPU hot", "GPU calda"), "0"));
         }
 
-        static Rule Over(Severity sev, Func<Snapshot, double?> value, Func<Settings, double> max, string title, string fmt) =>
+        static Rule Over(Severity sev, Func<Snapshot, double?> value, Func<Settings, double> max, Func<string> title, string fmt) =>
             new Rule
             {
                 Severity = sev,
                 HoldSeconds = 10,
                 Breached = (s, c) => value(s).HasValue ? value(s) > max(c) : (bool?)null,
-                Describe = (s, c) => Event(sev, title, $"{F(value(s), fmt)} °C, oltre la soglia di {max(c):0} °C."),
+                Describe = (s, c) => Event(sev, title(), L.T($"{F(value(s), fmt)} °C, above the {max(c):0} °C threshold.",
+                                                       $"{F(value(s), fmt)} °C, oltre la soglia di {max(c):0} °C.")),
             };
 
         static AlertEvent Event(Severity s, string title, string msg) =>
@@ -84,7 +85,7 @@ namespace TitanMon
             }
 
             if (_lastHub == HubState.Ok && s.Hub != HubState.Ok)
-                Raise(Event(Severity.Warning, "Hub iCUE LINK perso", s.HubDetail));
+                Raise(Event(Severity.Warning, L.T("iCUE LINK hub lost", "Hub iCUE LINK perso"), s.HubDetail));
             _lastHub = s.Hub;
         }
 

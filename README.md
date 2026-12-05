@@ -13,7 +13,7 @@ and, with a Corsair iCUE LINK cooler, liquid temperature, pump and fans.</p>
 - Charts for the last hour, alerts for a slow pump or high temperatures, a live value in the tray.
 - Updates itself from GitHub releases and rolls back if a new version fails to start.
 
-The interface is in Italian for now.
+The interface is in English and Italian: by default it follows the Windows display language.
 
 ## Requirements
 
@@ -36,19 +36,19 @@ Windows on ARM is not tested.
 ## Install
 
 1. Download `TitanMon-x.y.z.zip` from the [latest release](https://github.com/Renato161997/titan-monitor/releases/latest) and extract it.
-2. Double-click **Installa.cmd** and confirm the Windows prompt.
+2. Double-click **Install.cmd** and confirm the Windows prompt.
 
 The executable is not code-signed, so SmartScreen may show "Windows protected your PC": choose
 **More info → Run anyway**.
 
 The app starts at sign-in in the notification area and keeps itself up to date.
-Uninstall it from **Installed apps** or with `Disinstalla.cmd`.
+Uninstall it from **Installed apps** or with `Uninstall.cmd`.
 
 ## Problems
 
-Use **Segnala un problema** (Report a problem) in the app's settings or tray menu: it opens a
+Use **Report a problem** in the app's settings or tray menu: it opens a
 [GitHub issue](https://github.com/Renato161997/titan-monitor/issues/new/choose) with your system
-details filled in. If the CPU shows no temperature, press **Ripara** (Repair) on the driver banner first.
+details filled in. If the CPU shows no temperature, press **Repair** on the driver banner first.
 
 ## Development
 

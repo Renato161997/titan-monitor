@@ -47,13 +47,8 @@ namespace TitanMon
             _updater.Changed += () => OnUi(PushApp);
             _updater.RestartRequested += () => OnUi(ExitThread);
 
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Apri", null, (s, e) => ShowWindow());
-            menu.Items.Add("Impostazioni", null, (s, e) => ShowWindow("impostazioni"));
-            menu.Items.Add("Segnala un problema", null, (s, e) => Report.Open(_last));
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Esci", null, (s, e) => ExitThread());
-            _tray.ContextMenuStrip = menu;
+            L.Apply(_settings.Language);
+            BuildMenu();
             _tray.Text = "Titan Monitor";
             _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
             SetIcon("…", Idle);
@@ -61,7 +56,8 @@ namespace TitanMon
             if (_settings.LastVersion != Updater.Current)
             {
                 if (_settings.LastVersion != "")
-                    _tray.ShowBalloonTip(5000, "Titan Monitor aggiornato", $"Versione {Updater.Current} installata.", ToolTipIcon.Info);
+                    _tray.ShowBalloonTip(5000, L.T("Titan Monitor updated", "Titan Monitor aggiornato"),
+                        L.T($"Version {Updater.Current} installed.", $"Versione {Updater.Current} installata."), ToolTipIcon.Info);
                 _settings.LastVersion = Updater.Current;
                 _settings.Save();
             }
@@ -75,6 +71,19 @@ namespace TitanMon
             _showWait = ThreadPool.RegisterWaitForSingleObject(showEvent,
                 (st, timedOut) => OnUi(() => ShowWindow()), null, -1, false);
             if (showWindow) ShowWindow();
+        }
+
+        void BuildMenu()
+        {
+            var menu = new ContextMenuStrip();
+            menu.Items.Add(L.T("Open", "Apri"), null, (s, e) => ShowWindow());
+            menu.Items.Add(L.T("Settings", "Impostazioni"), null, (s, e) => ShowWindow("impostazioni"));
+            menu.Items.Add(L.T("Report a problem", "Segnala un problema"), null, (s, e) => Report.Open(_last));
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(L.T("Exit", "Esci"), null, (s, e) => ExitThread());
+            var old = _tray.ContextMenuStrip;
+            _tray.ContextMenuStrip = menu;
+            old?.Dispose();
         }
 
         void OnUi(Action a)
@@ -111,8 +120,8 @@ namespace TitanMon
             SetIcon(value.HasValue ? Math.Round(value.Value).ToString("0") : "–", value.HasValue ? color : Idle);
 
             var parts = new List<string>();
-            if (s.LiquidTemp.HasValue) parts.Add($"Liquido {s.LiquidTemp:0.0}°");
-            if (s.PumpRpm.HasValue) parts.Add($"Pompa {s.PumpRpm:0}");
+            if (s.LiquidTemp.HasValue) parts.Add(L.T("Liquid", "Liquido") + $" {s.LiquidTemp:0.0}°");
+            if (s.PumpRpm.HasValue) parts.Add(L.T("Pump", "Pompa") + $" {s.PumpRpm:0}");
             if (s.CpuTemp.HasValue) parts.Add($"CPU {s.CpuTemp:0}°");
             if (s.GpuTemp.HasValue) parts.Add($"GPU {s.GpuTemp:0}°");
             var text = parts.Count == 0 ? "Titan Monitor" : string.Join(" · ", parts);
@@ -227,6 +236,13 @@ namespace TitanMon
             if (m.TryGetValue("autoUpdate", out var au) && au is bool a) _settings.AutoUpdate = a;
             var tray = Json.Str(m, "trayMetric"); if (tray != null) _settings.TrayMetric = tray == "cpu" ? "cpu" : "liquid";
             if (m.ContainsKey("pumpHeader")) _settings.PumpHeader = Json.Str(m, "pumpHeader") ?? "";
+            var lang = Json.Str(m, "language");
+            if (lang != null && lang != _settings.Language)
+            {
+                _settings.Language = Settings.LanguageOrAuto(lang);
+                L.Apply(_settings.Language);
+                BuildMenu();
+            }
             _settings.Save();
             _sensors.PumpHeader = _settings.PumpHeader;
             if (_last != null) UpdateTray(_last);

@@ -36,7 +36,7 @@ namespace TitanMon
             if (s.Hub != HubState.Ok && !string.IsNullOrEmpty(s.HubDetail)) hub += $" · {s.HubDetail}";
             b.AppendLine(hub);
             if (s.PumpRpm.HasValue) b.AppendLine($"Pump read from: {s.PumpSource}");
-            var board = s.Fans.Count(f => f.Source != "iCUE LINK");
+            var board = s.Fans.Count(f => f.Source == "board");
             var linked = s.Fans.Count - board;
             b.AppendLine($"Fans: {board} from the motherboard, {linked} from the hub");
             b.AppendLine($"Disks: {s.Disks.Count} · readings: {s.Details.Count(d => d.Value.HasValue)}");

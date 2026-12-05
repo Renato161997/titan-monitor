@@ -18,6 +18,7 @@ namespace TitanMon
         public string SkipVersion = "";
         public bool CoolerSeen;
         public string LastVersion = "";
+        public string Language = "auto";
 
         static readonly string Dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TitanMon");
@@ -52,6 +53,7 @@ namespace TitanMon
                 s.CoolerSeen = Bool(kv, "CoolerSeen", true);
                 if (kv.TryGetValue("TrayMetric", out var m)) s.TrayMetric = m == "cpu" ? "cpu" : "liquid";
                 if (kv.TryGetValue("PumpHeader", out var h)) s.PumpHeader = h;
+                if (kv.TryGetValue("Language", out var lg)) s.Language = LanguageOrAuto(lg);
                 if (kv.TryGetValue("SkipVersion", out var v)) s.SkipVersion = v;
                 // Missing in files written before 1.0.2: the app has just been updated.
                 s.LastVersion = kv.TryGetValue("LastVersion", out var lv) ? lv : "1.0.1";
@@ -79,10 +81,13 @@ namespace TitanMon
                     "SkipVersion=" + SkipVersion,
                     "CoolerSeen=" + (CoolerSeen ? "1" : "0"),
                     "LastVersion=" + LastVersion,
+                    "Language=" + Language,
                 });
             }
             catch { }
         }
+
+        public static string LanguageOrAuto(string v) => v == "en" || v == "it" ? v : "auto";
 
         public static double Clamp(double v, double lo, double hi) => Math.Max(lo, Math.Min(hi, v));
 

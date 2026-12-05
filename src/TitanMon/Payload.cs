@@ -92,6 +92,7 @@ namespace TitanMon
         {
             ["type"] = "settings",
             ["saved"] = saved,
+            ["lang"] = L.Code,
             ["settings"] = new Dictionary<string, object>
             {
                 ["liquidMax"] = c.LiquidMax,
@@ -102,6 +103,7 @@ namespace TitanMon
                 ["trayMetric"] = c.TrayMetric,
                 ["pumpHeader"] = c.PumpHeader,
                 ["autoUpdate"] = c.AutoUpdate,
+                ["language"] = c.Language,
             },
         };
     }

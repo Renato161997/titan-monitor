@@ -162,7 +162,7 @@ namespace TitanMon
 
         async Task InstallAsync(Release r, bool reopen)
         {
-            if (!TrustedUrl(r.ZipUrl) || !TrustedUrl(r.ShaUrl)) throw new InvalidOperationException("Indirizzo di download inatteso.");
+            if (!TrustedUrl(r.ZipUrl) || !TrustedUrl(r.ShaUrl)) throw new InvalidOperationException(L.T("Unexpected download address.", "Indirizzo di download inatteso."));
             Set(UpdateState.Downloading);
 
             var staging = StagingDir;
@@ -180,14 +180,14 @@ namespace TitanMon
             using (var sha = SHA256.Create())
             using (var f = File.OpenRead(zipPath))
                 actual = BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
-            if (actual != expected) throw new InvalidOperationException("Il file scaricato non corrisponde (SHA-256).");
+            if (actual != expected) throw new InvalidOperationException(L.T("The downloaded file does not match (SHA-256).", "Il file scaricato non corrisponde (SHA-256)."));
 
             var files = Path.Combine(staging, "files");
             ZipFile.ExtractToDirectory(zipPath, files);
             File.Delete(zipPath);
             var script = Path.Combine(files, "update.ps1");
             if (!File.Exists(Path.Combine(files, "TitanMon.exe")) || !File.Exists(script))
-                throw new InvalidOperationException("Pacchetto incompleto.");
+                throw new InvalidOperationException(L.T("Incomplete package.", "Pacchetto incompleto."));
 
             Set(UpdateState.Installing);
             Process.Start(new ProcessStartInfo("powershell.exe",

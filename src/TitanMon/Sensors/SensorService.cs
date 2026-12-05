@@ -8,8 +8,9 @@ namespace TitanMon.Sensors
 {
     public sealed class SensorService : IDisposable
     {
-        const string BoardGroup = "Scheda madre";
-        const string HubGroup = "iCUE LINK";
+        // Group keys and fan sources; the interface turns them into titles.
+        const string Board = "board";
+        const string Hub = "hub";
         static readonly TimeSpan SlowInterval = TimeSpan.FromSeconds(30);
 
         readonly IcueLinkReader _hub = new IcueLinkReader();
@@ -80,7 +81,7 @@ namespace TitanMon.Sensors
                     catch (Exception e)
                     {
                         snap = new Snapshot();
-                        snap.Details.Add(new Reading("Errore", e.GetType().Name, null, e.Message));
+                        snap.Details.Add(new Reading("error", e.GetType().Name, null, e.Message));
                     }
                 }
                 try { Updated?.Invoke(snap); } catch { }
@@ -189,13 +190,13 @@ namespace TitanMon.Sensors
             if (clocks.Count > 0) s.CpuClock = clocks.Max();
             s.CpuVoltage = Positive(V(Find(hw, SensorType.Voltage, "Core (SVI2 TFN)", "Core (SVI3 TFN)", "CPU Core", "Core #1")));
 
-            s.Details.Add(new Reading("CPU", "Temperatura", s.CpuTemp, "°C"));
-            s.Details.Add(new Reading("CPU", "Carico", s.CpuLoad, "%"));
-            s.Details.Add(new Reading("CPU", "Potenza", s.CpuPower, "W"));
-            s.Details.Add(new Reading("CPU", "Frequenza massima", s.CpuClock, "MHz"));
-            if (s.CpuVoltage.HasValue) s.Details.Add(new Reading("CPU", "Tensione core", s.CpuVoltage, "V"));
+            s.Details.Add(new Reading("cpu", L.T("Temperature", "Temperatura"), s.CpuTemp, "°C"));
+            s.Details.Add(new Reading("cpu", L.T("Load", "Carico"), s.CpuLoad, "%"));
+            s.Details.Add(new Reading("cpu", L.T("Power", "Potenza"), s.CpuPower, "W"));
+            s.Details.Add(new Reading("cpu", L.T("Max clock", "Frequenza massima"), s.CpuClock, "MHz"));
+            if (s.CpuVoltage.HasValue) s.Details.Add(new Reading("cpu", L.T("Core voltage", "Tensione core"), s.CpuVoltage, "V"));
             foreach (var ccd in OfType(hw, SensorType.Temperature).Where(x => x.Name.StartsWith("CCD")))
-                s.Details.Add(new Reading("CPU", ccd.Name, Positive(V(ccd)), "°C"));
+                s.Details.Add(new Reading("cpu", ccd.Name, Positive(V(ccd)), "°C"));
         }
 
         static double? Positive(double? v) => v > 0 ? v : null;
@@ -213,14 +214,14 @@ namespace TitanMon.Sensors
             var fans = OfType(hw, SensorType.Fan).ToList();
             s.GpuFan = fans.Select(V).FirstOrDefault();
 
-            s.Details.Add(new Reading("GPU", "Temperatura", s.GpuTemp, "°C"));
-            if (s.GpuHotSpot.HasValue) s.Details.Add(new Reading("GPU", "Hot spot", s.GpuHotSpot, "°C"));
-            s.Details.Add(new Reading("GPU", "Carico", s.GpuLoad, "%"));
-            s.Details.Add(new Reading("GPU", "Potenza", s.GpuPower, "W"));
-            if (s.GpuClock.HasValue) s.Details.Add(new Reading("GPU", "Frequenza", s.GpuClock, "MHz"));
-            if (s.VramUsed.HasValue) s.Details.Add(new Reading("GPU", "VRAM usata", s.VramUsed / 1024.0, "GB"));
+            s.Details.Add(new Reading("gpu", L.T("Temperature", "Temperatura"), s.GpuTemp, "°C"));
+            if (s.GpuHotSpot.HasValue) s.Details.Add(new Reading("gpu", "Hot spot", s.GpuHotSpot, "°C"));
+            s.Details.Add(new Reading("gpu", L.T("Load", "Carico"), s.GpuLoad, "%"));
+            s.Details.Add(new Reading("gpu", L.T("Power", "Potenza"), s.GpuPower, "W"));
+            if (s.GpuClock.HasValue) s.Details.Add(new Reading("gpu", L.T("Clock", "Frequenza"), s.GpuClock, "MHz"));
+            if (s.VramUsed.HasValue) s.Details.Add(new Reading("gpu", L.T("VRAM used", "VRAM usata"), s.VramUsed / 1024.0, "GB"));
             foreach (var f in fans)
-                s.Details.Add(new Reading("GPU", "Ventola " + f.Name.Replace("GPU Fan", "").Trim(), V(f), "rpm"));
+                s.Details.Add(new Reading("gpu", (L.T("Fan ", "Ventola ") + f.Name.Replace("GPU Fan", "").Trim()).Trim(), V(f), "rpm"));
         }
 
         static void ReadRam(IHardware hw, Snapshot s)
@@ -229,14 +230,14 @@ namespace TitanMon.Sensors
             var free = V(Find(hw, SensorType.Data, "Memory Available"));
             if (s.RamUsed.HasValue && free.HasValue) s.RamTotal = s.RamUsed + free;
             s.RamLoad = V(Find(hw, SensorType.Load, "Memory"));
-            s.Details.Add(new Reading("Memoria", "In uso", s.RamUsed, "GB"));
-            s.Details.Add(new Reading("Memoria", "Utilizzo", s.RamLoad, "%"));
+            s.Details.Add(new Reading("mem", L.T("In use", "In uso"), s.RamUsed, "GB"));
+            s.Details.Add(new Reading("mem", L.T("Usage", "Utilizzo"), s.RamLoad, "%"));
         }
 
         static void ReadDimm(IHardware hw, Snapshot s)
         {
             var t = OfType(hw, SensorType.Temperature).FirstOrDefault();
-            if (t != null) s.Details.Add(new Reading("Memoria", hw.Name, V(t), "°C"));
+            if (t != null) s.Details.Add(new Reading("mem", hw.Name, V(t), "°C"));
         }
 
         static void ReadDisk(IHardware hw, Snapshot s)
@@ -244,10 +245,10 @@ namespace TitanMon.Sensors
             var temp = OfType(hw, SensorType.Temperature).FirstOrDefault();
             var used = Find(hw, SensorType.Load, "Used Space");
             var activity = Find(hw, SensorType.Load, "Total Activity");
-            var group = "Disco " + hw.Name;
-            if (temp != null) s.Details.Add(new Reading(group, "Temperatura", V(temp), "°C"));
-            if (used != null) s.Details.Add(new Reading(group, "Spazio occupato", V(used), "%"));
-            if (activity != null) s.Details.Add(new Reading(group, "Attività", V(activity), "%"));
+            var group = "disk:" + hw.Name;
+            if (temp != null) s.Details.Add(new Reading(group, L.T("Temperature", "Temperatura"), V(temp), "°C"));
+            if (used != null) s.Details.Add(new Reading(group, L.T("Space used", "Spazio occupato"), V(used), "%"));
+            if (activity != null) s.Details.Add(new Reading(group, L.T("Activity", "Attività"), V(activity), "%"));
             s.Disks.Add(new Disk { Name = hw.Name, Temp = V(temp), Used = V(used) });
         }
 
@@ -255,15 +256,15 @@ namespace TitanMon.Sensors
         {
             s.Board = hw.Name;
             foreach (var f in OfType(hw, SensorType.Fan).Where(x => V(x) > 0))
-                s.Fans.Add(new Fan { Name = f.Name, Source = BoardGroup, Rpm = V(f) });
+                s.Fans.Add(new Fan { Name = f.Name, Source = Board, Rpm = V(f) });
             foreach (var t in OfType(hw, SensorType.Temperature)
                          .Where(x => V(x) > 0 && V(x) < 120 && !x.Name.StartsWith("Temperature #")).Take(8))
-                s.Details.Add(new Reading(BoardGroup, t.Name, V(t), "°C"));
+                s.Details.Add(new Reading(Board, t.Name, V(t), "°C"));
         }
 
         void ApplyBoardPump(Snapshot s)
         {
-            var headers = s.Fans.Where(f => f.Source == BoardGroup && f.Rpm.HasValue).ToList();
+            var headers = s.Fans.Where(f => f.Source == Board && f.Rpm.HasValue).ToList();
             var chosen = PumpHeader;
             Fan pump = !string.IsNullOrEmpty(chosen)
                 ? headers.FirstOrDefault(f => f.Name == chosen)
@@ -287,10 +288,10 @@ namespace TitanMon.Sensors
             s.NetSessionUp = _net.SessionUp;
             foreach (var a in adapters)
             {
-                var group = "Rete " + a.Name;
+                var group = "net:" + a.Name;
                 s.Details.Add(new Reading(group, "Download", a.Down / 1e6, "Mb/s"));
                 s.Details.Add(new Reading(group, "Upload", a.Up / 1e6, "Mb/s"));
-                if (a.LinkSpeed.HasValue) s.Details.Add(new Reading(group, "Velocità collegamento", a.LinkSpeed / 1e6, "Mb/s"));
+                if (a.LinkSpeed.HasValue) s.Details.Add(new Reading(group, L.T("Link speed", "Velocità collegamento"), a.LinkSpeed / 1e6, "Mb/s"));
             }
         }
 
@@ -315,10 +316,10 @@ namespace TitanMon.Sensors
                 }
                 if (hasRpm)
                 {
-                    s.Fans.Add(new Fan { Name = $"{d.Name} · {d.Channel}", Source = HubGroup, Rpm = rpm });
+                    s.Fans.Add(new Fan { Name = $"{d.Name} · {d.Channel}", Source = Hub, Rpm = rpm });
                     if (d.IsFan) fanRpm.Add(rpm);
                 }
-                if (hasTemp) s.Details.Add(new Reading(HubGroup, d.Name + " temperatura", temp, "°C"));
+                if (hasTemp) s.Details.Add(new Reading(Hub, d.Name + L.T(" temperature", " temperatura"), temp, "°C"));
             }
             if (fanRpm.Count > 0) s.FanAvgRpm = fanRpm.Average();
         }

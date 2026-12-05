@@ -21,6 +21,8 @@ shots = {
     "sensori": "page=sensori",
     "avvisi": "page=avvisi&alerts=1",
     "impostazioni": "page=impostazioni&update=available",
+    "overview-it": "page=panoramica&lang=it",
+    "settings-it": "page=impostazioni&lang=it",
 }
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome")
