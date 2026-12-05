@@ -1,6 +1,7 @@
 // Sample data for the browser preview (tools/preview/render.py). Not shipped.
 (() => {
   const q = new URLSearchParams(location.search);
+  if (q.get("ro")) document.documentElement.classList.add("remote");
   const generic = q.get("cooler") === "none";
   const hub = generic ? "notfound" : q.get("hub") || "ok";
   const driver = q.get("driver") || "ok";
@@ -25,7 +26,7 @@
     for (const k in s) (series[k] = series[k] || []).push(s[k] == null ? null : +s[k].toFixed(1));
   }
   onMessage({ type: "history", t: ts, series });
-  onMessage({ type: "settings", settings: { liquidMax: 45, pumpMin: 600, cpuMax: 95, gpuMax: 85, sound: true, trayMetric: "liquid", pumpHeader: "", autoUpdate: true, language: "auto", sessionNotify: true, discordUrl: "https://discord.com/api/webhooks/0000/example", discordUser: "", discordAlerts: true, discordSessions: false } });
+  onMessage({ type: "settings", settings: { liquidMax: 45, pumpMin: 600, cpuMax: 95, gpuMax: 85, sound: true, trayMetric: "liquid", pumpHeader: "", autoUpdate: true, language: "auto", sessionNotify: true, discordUrl: "https://discord.com/api/webhooks/0000/example", discordUser: "", discordAlerts: true, discordSessions: false, webEnabled: true, webPort: 8765, webCode: "k7m2q9xh4p", webUrls: ["http://192.168.1.42:8765/?code=k7m2q9xh4p"], mqttEnabled: true, mqttHost: "192.168.1.10", mqttPort: 1883, mqttUser: "titan", mqttHasPass: true, mqttState: "connected" } });
   onMessage({ type: "app", update: { current: "1.0.0", state: q.get("update") || "uptodate", latest: "1.1.0", notes: "- Smoother charts.\n- Pump reading fix.", url: "", error: "", auto: true }, repairing: false });
 
   const weeks = [...Array(12)].map((_, i) => now - (11 - i) * 7 * 86400000);
@@ -73,6 +74,7 @@
         rx: 4.82e9, tx: 6.1e8,
         adapters: [{ name: "Ethernet", kind: "ethernet", primary: true, down: s.netDown, up: s.netUp }],
       },
+      self: { cpu: 0.21, mem: 41, web: 118 },
       cpu: { name: "AMD Ryzen 7 7800X3D", temp: s.cpu, load: Math.round(s.cpuLoad), power: s.cpuPower, clock: driver === "ok" ? 4950 : null, voltage: driver === "ok" ? 1.138 : null },
       gpu: { name: "GeForce RTX 4070", temp: s.gpu, hot: s.gpu + 9, load: Math.round(s.gpuLoad), power: s.gpuPower, clock: 2535, fan: 0, vramUsed: 2210, vramTotal: 12282 },
       ram: { used: 19.6, total: 63.2, load: 31 },

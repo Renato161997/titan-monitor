@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+- Phone and browser dashboard: the same interface, read-only, from any device on the local network,
+  protected by an access code. Allowed through the Windows firewall on private networks only.
+- Prometheus metrics at `/metrics` on the same address (bearer token: the access code).
+- Home Assistant: readings published over MQTT with discovery, so the sensors appear by themselves;
+  the device goes unavailable when the PC shuts down. The broker password is encrypted for the
+  Windows user.
+- Settings → About shows how much CPU and memory Titan Monitor and its window use.
+- The interface adapts to phones and narrow windows.
+- Linux preview: a small service (Rust, about 1 MB) that reads hwmon, RAPL, AMD and NVIDIA GPUs,
+  network and the iCUE LINK hub, and serves the same interface to the browser. Overview, charts and
+  sensors for now. Builds for x86-64 and 64-bit Arm (Raspberry Pi 4/5), runs as its own
+  unprivileged user and updates itself daily from the releases, with a rollback if the new
+  version does not start.
+- Kiosk view (`/kiosk.html`) for small touch displays: one screen at 800×480, a tap shows the last
+  hour, dimmed at night. Raspberry Pi SoC temperature, fan, per-core load, disk use and uptime.
+
 ## 1.2.0
 
 - Cooling health: compares, at the same CPU load, how far the liquid rises above the room, how far

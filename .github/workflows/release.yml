@@ -75,3 +75,56 @@ jobs:
           }
           gh release create "v$v" "dist/TitanMon-$v.zip" "dist/TitanMon-$v.zip.sha256" @flags `
             --repo "${{ github.repository }}" --target $target --title "Titan Monitor $v" --notes-file notes.md
+
+  linux:
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64  # Raspberry Pi 4/5 and other 64-bit Arm boards
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Version
+        run: echo "VERSION=${INPUT:-${REF#v}}" >> "$GITHUB_ENV"
+        env:
+          INPUT: ${{ inputs.version }}
+          REF: ${{ github.ref_name }}
+      - name: Clone
+        run: git clone --depth 1 -b "$BRANCH" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+        env:
+          BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.ref_name }}
+      # Static (musl) binary: runs on any distribution of that architecture, whatever its glibc.
+      - name: Toolchain
+        run: |
+          sudo apt-get install -y -q musl-tools > /dev/null
+          rustup target add "$ARCH-unknown-linux-musl"
+      - name: Test and build
+        working-directory: linux
+        run: |
+          cargo test --release
+          TITANMON_VERSION="$VERSION" cargo build --release --target "$ARCH-unknown-linux-musl"
+          ./tests/fake-root.sh "target/$ARCH-unknown-linux-musl/release/titan-monitor"
+          ./tests/fake-pi.sh "target/$ARCH-unknown-linux-musl/release/titan-monitor"
+      - name: Package
+        run: |
+          name="titan-monitor-$VERSION-linux-$ARCH"
+          mkdir -p "dist/$name"
+          cp "linux/target/$ARCH-unknown-linux-musl/release/titan-monitor" linux/packaging/* "dist/$name/"
+          cp assets/logo.svg "dist/$name/titan-monitor.svg"
+          cp LICENSE THIRD-PARTY-NOTICES.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+      - name: Build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/titan-monitor-*.tar.gz
+      - name: Attach to the release
+        run: gh release upload "v$VERSION" dist/titan-monitor-*.tar.gz dist/titan-monitor-*.tar.gz.sha256 --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -108,7 +108,24 @@ namespace TitanMon
             }).ToList(),
         };
 
-        public static object Settings(Settings c, bool saved) => new Dictionary<string, object>
+        public sealed class Network
+        {
+            public List<string> WebUrls = new List<string>();
+            public string WebError, MqttState, MqttError;
+        }
+
+        /// <summary>What a browser on the network may see: thresholds only, no addresses or secrets.</summary>
+        public static object PublicSettings(Settings c) => new Dictionary<string, object>
+        {
+            ["type"] = "settings",
+            ["settings"] = new Dictionary<string, object>
+            {
+                ["liquidMax"] = c.LiquidMax, ["pumpMin"] = c.PumpMin, ["cpuMax"] = c.CpuMax, ["gpuMax"] = c.GpuMax,
+                ["trayMetric"] = c.TrayMetric, ["pumpHeader"] = c.PumpHeader,
+            },
+        };
+
+        public static object Settings(Settings c, bool saved, Network n = null) => new Dictionary<string, object>
         {
             ["type"] = "settings",
             ["saved"] = saved,
@@ -129,6 +146,19 @@ namespace TitanMon
                 ["discordUser"] = c.DiscordUser,
                 ["discordAlerts"] = c.DiscordAlerts,
                 ["discordSessions"] = c.DiscordSessions,
+                ["webEnabled"] = c.WebEnabled,
+                ["webPort"] = c.WebPort,
+                ["webCode"] = c.WebCode,
+                ["webUrls"] = n?.WebUrls,
+                ["webError"] = n?.WebError,
+                ["mqttEnabled"] = c.MqttEnabled,
+                ["mqttHost"] = c.MqttHost,
+                ["mqttPort"] = c.MqttPort,
+                ["mqttUser"] = c.MqttUser,
+                ["mqttHasPass"] = !string.IsNullOrEmpty(c.MqttPass),
+                ["mqttTls"] = c.MqttTls,
+                ["mqttState"] = n?.MqttState,
+                ["mqttError"] = n?.MqttError,
             },
         };
     }

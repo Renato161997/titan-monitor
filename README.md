@@ -52,6 +52,33 @@ The executable is not code-signed, so SmartScreen may show "Windows protected yo
 The app starts at sign-in in the notification area and keeps itself up to date.
 Uninstall it from **Installed apps** or with `Uninstall.cmd`.
 
+## Linux (preview)
+
+A separate service for Linux reads the same sensors (hwmon, RAPL power, AMD and NVIDIA GPUs, network
+and the iCUE LINK hub) and serves the same interface to your browser. It covers the overview, charts
+and sensors for now; cooling health, sessions and alerts are Windows-only.
+
+```sh
+tar xzf titan-monitor-x.y.z-linux-x86_64.tar.gz     # or -linux-aarch64 on a Raspberry Pi / Arm board
+cd titan-monitor-x.y.z-linux-x86_64
+sudo ./install.sh            # systemd service, then open http://127.0.0.1:8765/
+```
+
+It is a single static binary for any x86-64 or 64-bit Arm distribution with systemd. It runs as
+its own `titan-monitor` user; the installer gives that user read access to CPU package power and
+the iCUE LINK hub only. To open it from your phone, set `listen = 0.0.0.0:8765` and a `code` in
+`/etc/titan-monitor.conf`, then restart the service.
+
+**Updates.** A daily timer installs the latest release for your architecture: the download must
+match the release's SHA-256, and if the service does not answer within 30 seconds the previous
+version is put back. Install with `--no-auto-update`, or run
+`sudo systemctl disable --now titan-monitor-update.timer`, to turn it off; update by hand with
+`sudo titan-monitor --update`.
+
+**Small touch displays.** `/kiosk.html` is a single screen made for 800×480 panels (Raspberry Pi
+touch display and similar): temperature, CPU per core, memory, network and disk, tap a tile for
+the last hour, dimmed from 23:00 to 07:00 (a touch wakes it).
+
 ## Problems
 
 Use **Report a problem** in the app's settings or tray menu: it opens a

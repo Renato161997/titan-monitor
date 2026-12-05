@@ -30,6 +30,10 @@ namespace TitanMon
         readonly SessionTracker _sessions = new SessionTracker();
         readonly List<MinuteRow> _pendingRows = new List<MinuteRow>();
         HealthReport _report;
+        WebServer _web;
+        MqttPublisher _mqtt;
+        string _webError, _mqttKey;
+        readonly Footprint _footprint = new Footprint();
         bool _healthLoaded, _sessionActive;
         int _rowsSinceHealth;
         readonly Updater _updater;
@@ -71,6 +75,7 @@ namespace TitanMon
 
             _alerts.Fired += OnAlert;
             _journal.Row += OnMinute;
+            ApplyNetwork();
             _sessions.Finished += OnSessionFinished;
             Task.Run(() =>
             {
@@ -135,8 +140,118 @@ namespace TitanMon
                 _healthy = true;
                 Updater.MarkHealthy();
             }
-            if (_window != null && _window.IsReady && _window.Visible && _window.WindowState != FormWindowState.Minimized)
-                _window.Post(Payload.Tick(s, _alerts));
+            _footprint.Tick(_window != null && _window.IsReady);
+            bool windowOn = _window != null && _window.IsReady && _window.Visible && _window.WindowState != FormWindowState.Minimized;
+            bool webOn = _web != null && _web.Clients > 0;
+            if (windowOn || webOn)
+            {
+                var tick = Tick(s);
+                if (windowOn) _window.Post(tick);
+                if (webOn) _web.Broadcast(tick);
+            }
+        }
+
+        object Tick(Snapshot s)
+        {
+            var tick = (Dictionary<string, object>)Payload.Tick(s, _alerts);
+            tick["self"] = _footprint.Export();
+            return tick;
+        }
+
+        /* ── Local network access and MQTT ─────────────────────── */
+
+        Payload.Network NetStatus() => new Payload.Network
+        {
+            WebUrls = _web == null ? new List<string>() : LocalAddresses().Select(a => $"http://{a}:{_web.Port}/?code={_settings.WebCode}").ToList(),
+            WebError = _webError,
+            MqttState = _mqtt?.State,
+            MqttError = _mqtt?.Error,
+        };
+
+        static IEnumerable<string> LocalAddresses()
+        {
+            try
+            {
+                return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up &&
+                                n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                    .Where(n => n.GetIPProperties().GatewayAddresses.Count > 0)
+                    .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                    .Where(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                    .Select(a => a.Address.ToString()).Distinct().ToList();
+            }
+            catch { return new List<string>(); }
+        }
+
+        void ApplyNetwork()
+        {
+            if (string.IsNullOrEmpty(_settings.WebCode))
+            {
+                _settings.WebCode = WebServer.NewCode();
+                _settings.Save();
+            }
+            bool wantWeb = _settings.WebEnabled;
+            if (_web != null && (!wantWeb || _web.Port != _settings.WebPort))
+            {
+                _web.Dispose();
+                _web = null;
+                if (!wantWeb) Task.Run(() => WebServer.RemoveFromFirewall());
+            }
+            if (wantWeb && _web == null)
+            {
+                try
+                {
+                    _web = new WebServer(_settings.WebPort, _settings.WebCode, WebInitial, Metrics);
+                    _webError = null;
+                    var port = _settings.WebPort;
+                    Task.Run(() => WebServer.AllowInFirewall(port));
+                }
+                catch (Exception e) { _webError = e.Message; _web = null; }
+            }
+            if (!wantWeb) _webError = null;
+
+            var key = _settings.MqttEnabled && !string.IsNullOrWhiteSpace(_settings.MqttHost)
+                ? string.Join("|", _settings.MqttHost, _settings.MqttPort, _settings.MqttUser, _settings.MqttPass, _settings.MqttTls)
+                : null;
+            if (key != _mqttKey)
+            {
+                _mqtt?.Dispose();
+                _mqtt = null;
+                _mqttKey = key;
+                if (key != null)
+                {
+                    _mqtt = new MqttPublisher(_settings.MqttHost.Trim(), _settings.MqttPort, _settings.MqttUser, _settings.MqttPass,
+                                              _settings.MqttTls, () => _last, () => _report);
+                    _mqtt.Changed += () => OnUi(() => _window?.Post(Payload.Settings(_settings, false, NetStatus())));
+                }
+            }
+        }
+
+        IEnumerable<object> WebInitial()
+        {
+            // Called from the web server's thread: snapshot the shared state on the UI thread.
+            var result = new TaskCompletionSource<List<object>>();
+            OnUi(() =>
+            {
+                try
+                {
+                    var list = new List<object> { Payload.PublicSettings(_settings), _history.Export() };
+                    if (_last != null) list.Add(Tick(_last));
+                    if (_report != null) list.Add(Payload.Health(_report));
+                    list.Add(_sessions.Export());
+                    result.TrySetResult(list);
+                }
+                catch (Exception e) { result.TrySetException(e); }
+            });
+            try { return result.Task.Wait(5000) ? result.Task.Result : new List<object>(); }
+            catch { return new List<object>(); }
+        }
+
+        string Metrics()
+        {
+            var s = _last;
+            var r = _report;
+            return s == null ? "" : Prometheus.Format(s, r);
         }
 
         void UpdateTray(Snapshot s)
@@ -210,6 +325,7 @@ namespace TitanMon
                 {
                     _report = t.Result;
                     _window?.Post(Payload.Health(_report));
+                    _web?.Broadcast(Payload.Health(_report));
                     CheckHealth(_report);
                 });
             });
@@ -262,7 +378,12 @@ namespace TitanMon
 
         static string Duration(int minutes) => minutes >= 60 ? $"{minutes / 60} h {minutes % 60:00} min" : $"{minutes} min";
 
-        void PostSessions() => _window?.Post(_sessions.Export());
+        void PostSessions()
+        {
+            var msg = _sessions.Export();
+            _window?.Post(msg);
+            _web?.Broadcast(msg);
+        }
 
         void OnAlert(AlertEvent e)
         {
@@ -280,10 +401,10 @@ namespace TitanMon
                 _window = new MainWindow();
                 _window.Ready += () =>
                 {
-                    _window.Post(Payload.Settings(_settings, false));
+                    _window.Post(Payload.Settings(_settings, false, NetStatus()));
                     _window.Post(_history.Export());
                     PushApp();
-                    if (_last != null) _window.Post(Payload.Tick(_last, _alerts));
+                    if (_last != null) _window.Post(Tick(_last));
                     if (_report != null) _window.Post(Payload.Health(_report));
                     _window.Post(_sessions.Export());
                 };
@@ -338,6 +459,17 @@ namespace TitanMon
                 case "discord":
                     TestDiscord();
                     break;
+                case "web":
+                    if (Json.Str(msg, "action") == "newcode")
+                    {
+                        _settings.WebCode = WebServer.NewCode();
+                        _settings.Save();
+                        _web?.Dispose();
+                        _web = null;
+                        ApplyNetwork();
+                        _window?.Post(Payload.Settings(_settings, false, NetStatus()));
+                    }
+                    break;
             }
         }
 
@@ -356,6 +488,17 @@ namespace TitanMon
             if (m.TryGetValue("discordSessions", out var ds) && ds is bool dsb) _settings.DiscordSessions = dsb;
             var url = Json.Str(m, "discordUrl");
             if (url != null && (url.Trim() == "" || Discord.ValidUrl(url))) _settings.DiscordUrl = url.Trim();
+            if (m.TryGetValue("webEnabled", out var we) && we is bool web) _settings.WebEnabled = web;
+            if (m.TryGetValue("webPort", out var wpo) && wpo is int wpi && wpi >= 1024 && wpi <= 65535) _settings.WebPort = wpi;
+            if (m.TryGetValue("mqttEnabled", out var me) && me is bool mqtt) _settings.MqttEnabled = mqtt;
+            if (m.TryGetValue("mqttTls", out var mt) && mt is bool tls) _settings.MqttTls = tls;
+            if (m.TryGetValue("mqttPort", out var mpo) && mpo is int mpi && mpi > 0 && mpi <= 65535) _settings.MqttPort = mpi;
+            var mqttHost = Json.Str(m, "mqttHost");
+            if (mqttHost != null && mqttHost.Length <= 253) _settings.MqttHost = mqttHost.Trim();
+            var mqttUser = Json.Str(m, "mqttUser");
+            if (mqttUser != null && mqttUser.Length <= 128) _settings.MqttUser = mqttUser.Trim();
+            var mqttPass = Json.Str(m, "mqttPass");
+            if (!string.IsNullOrEmpty(mqttPass) && mqttPass.Length <= 256) _settings.MqttPass = mqttPass;
             var user = Json.Str(m, "discordUser");
             if (user != null && Discord.ValidUser(user)) _settings.DiscordUser = user.Trim();
             var lang = Json.Str(m, "language");
@@ -368,7 +511,8 @@ namespace TitanMon
             _settings.Save();
             _sensors.PumpHeader = _settings.PumpHeader;
             if (_last != null) UpdateTray(_last);
-            _window?.Post(Payload.Settings(_settings, true));
+            ApplyNetwork();
+            _window?.Post(Payload.Settings(_settings, true, NetStatus()));
             PushApp();
         }
 
@@ -400,6 +544,8 @@ namespace TitanMon
             _tray.Visible = false;
             _showWait?.Unregister(null);
             _sessions.Stop();
+            _mqtt?.Dispose();
+            _web?.Dispose();
             if (_window != null && !_window.IsDisposed) _window.Dispose();
             _sensors.Dispose();
             _tray.Dispose();

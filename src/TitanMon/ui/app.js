@@ -1,8 +1,13 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+// Inside the app the page talks to WebView2. Opened from a browser (phone dashboard, Linux) it
+// receives the same messages as server-sent events and is read-only.
 const host = window.chrome && window.chrome.webview;
+const DEMO = location.search.includes("demo");
+const REMOTE = !host && !DEMO;
 const send = (msg) => host && host.postMessage(JSON.stringify(msg));
+if (REMOTE) document.documentElement.classList.add("remote");
 const REPO = "https://github.com/Renato161997/titan-monitor";
 
 const C = {
@@ -103,7 +108,13 @@ function onMessage(msg) {
     case "history": loadHistory(msg); break;
     case "settings":
       // The app resolves "auto" with the Windows language; reload when it differs from this page.
-      if (msg.lang && msg.lang !== LANG) { location.replace(`index.html?lang=${msg.lang}${location.search.includes("demo") ? "&demo" : ""}`); return; }
+      // The Linux service has no health, sessions, alert engine or settings yet.
+      if (msg.features) {
+        const pages = { health: "salute", sessions: "sessioni", alerts: "avvisi", settings: "impostazioni" };
+        for (const [f, page] of Object.entries(pages))
+          document.querySelector(`nav button[data-page="${page}"]`).hidden = msg.features[f] === false;
+      }
+      if (!REMOTE && msg.lang && msg.lang !== LANG) { location.replace(`index.html?lang=${msg.lang}${location.search.includes("demo") ? "&demo" : ""}`); return; }
       state.settings = msg.settings;
       renderSettings();
       if (msg.saved) toast(t("toast.saved"));
@@ -120,6 +131,12 @@ function onMessage(msg) {
   }
 }
 if (host) host.addEventListener("message", (e) => onMessage(typeof e.data === "string" ? JSON.parse(e.data) : e.data));
+if (REMOTE) {
+  // EventSource reconnects by itself; the server sends the full state again on each connection.
+  const events = new EventSource("api/events");
+  events.onmessage = (e) => onMessage(JSON.parse(e.data));
+  events.onerror = () => { $("hubState").textContent = t("remote.offline"); $("hubDot").className = "dot crit"; };
+}
 
 function loadHistory(h) {
   state.hist.t = h.t.slice();
@@ -752,6 +769,25 @@ function renderSettings() {
   $("discordAlerts").checked = !!c.discordAlerts;
   $("discordSessions").checked = !!c.discordSessions;
   for (const id of ["discordUrl", "discordUser"]) if (document.activeElement !== $(id)) $(id).value = c[id] || "";
+
+  $("webEnabled").checked = !!c.webEnabled;
+  $("webDetails").hidden = !c.webEnabled;
+  $("webCode").textContent = c.webCode || "–";
+  $("webUrls").innerHTML = (c.webUrls || []).map((u) => esc(u)).join("<br>") || "–";
+  if (document.activeElement !== $("webPort")) $("webPort").value = c.webPort || 8765;
+  const webChip = $("webChip");
+  webChip.className = "chip " + (c.webError ? "crit" : c.webEnabled ? "ok" : "");
+  webChip.textContent = c.webError ? t("set.webError", c.webError) : t(c.webEnabled ? "set.on" : "set.mqttState.off");
+
+  $("mqttEnabled").checked = !!c.mqttEnabled;
+  $("mqttFields").hidden = !c.mqttEnabled;
+  for (const id of ["mqttHost", "mqttUser"]) if (document.activeElement !== $(id)) $(id).value = c[id] || "";
+  if (document.activeElement !== $("mqttPort")) $("mqttPort").value = c.mqttPort || 1883;
+  $("mqttPass").placeholder = c.mqttHasPass ? "••••••••" : t("set.mqttPass");
+  $("mqttTls").checked = !!c.mqttTls;
+  const ms = c.mqttEnabled ? c.mqttState || "connecting" : "off";
+  $("mqttChip").className = "chip " + ({ connected: "ok", error: "crit" }[ms] || "");
+  $("mqttChip").textContent = ms === "error" ? t("set.mqttState.error", c.mqttError || "") : t("set.mqttState." + ms);
   $("autoUpdate").checked = !!c.autoUpdate;
   $("trayMetric").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === c.trayMetric));
   renderPumpHeaders();
@@ -790,6 +826,28 @@ $("discordUser").addEventListener("change", (e) => {
   e.target.classList.toggle("bad", !validUser(v));
   if (validUser(v)) saveSetting("discordUser", v);
 });
+$("webEnabled").addEventListener("change", (e) => saveSetting("webEnabled", e.target.checked));
+$("webNew").addEventListener("click", () => send({ type: "web", action: "newcode" }));
+$("webPort").addEventListener("change", (e) => {
+  const v = +e.target.value;
+  e.target.classList.toggle("bad", !(v >= 1024 && v <= 65535));
+  if (v >= 1024 && v <= 65535) saveSetting("webPort", v);
+});
+$("mqttEnabled").addEventListener("change", (e) => saveSetting("mqttEnabled", e.target.checked));
+$("mqttTls").addEventListener("change", (e) => saveSetting("mqttTls", e.target.checked));
+for (const id of ["mqttHost", "mqttUser"]) $(id).addEventListener("change", (e) => saveSetting(id, e.target.value.trim()));
+$("mqttPort").addEventListener("change", (e) => {
+  const v = +e.target.value;
+  e.target.classList.toggle("bad", !(v >= 1 && v <= 65535));
+  if (v >= 1 && v <= 65535) saveSetting("mqttPort", v);
+});
+// The password is sent once and never shown again; empty keeps the saved one.
+$("mqttPass").addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  send({ type: "settings", ...state.settings, mqttPass: e.target.value });
+  e.target.value = "";
+});
+
 $("discordTest").addEventListener("click", () => {
   const url = $("discordUrl").value.trim(), user = $("discordUser").value.trim();
   if (!url || !validUrl(url)) { $("discordUrl").classList.add("bad"); toast(t("toast.discordBad")); return; }
@@ -845,6 +903,8 @@ $("updatePill").addEventListener("click", () => go("impostazioni"));
 
 function renderInfo(s) {
   $("infoBoard").textContent = s.hub.board || "–";
+  const me = s.self;
+  $("footprint").textContent = me ? t("set.footprintVal", fmt(me.cpu, 1), fmt(me.mem)) + (ok(me.web) ? " · " + t("set.footprintWeb", fmt(me.web)) : "") : "–";
   $("infoFw").textContent = s.hub.firmware || "–";
   const drv = { ok: [t("drvChip.ok"), "ok"], notinstalled: [t("drvChip.notinstalled"), "crit"], stopped: [t("drvChip.stopped"), "warn"], unavailable: [t("drvChip.unavailable"), "crit"] }[s.driver] || ["–", ""];
   $("drvChip").textContent = drv[0];
@@ -861,7 +921,7 @@ sparks.init();
 netSpark.init();
 window.addEventListener("resize", () => charts.resize());
 send({ type: "ready" });
-if (!host && location.search.includes("demo")) {
+if (DEMO) {
   const s = document.createElement("script");
   s.src = "demo.js";
   document.body.appendChild(s);

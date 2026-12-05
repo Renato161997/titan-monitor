@@ -27,6 +27,14 @@ namespace TitanMon
         /// <summary>Start of the cooler health reference; moved to now after cleaning.</summary>
         public DateTime BaselineStart = DateTime.Now;
         public DateTime LastHealthAlert = DateTime.MinValue;
+        public bool WebEnabled;
+        public int WebPort = 8765;
+        public string WebCode = "";
+        public bool MqttEnabled, MqttTls;
+        public string MqttHost = "", MqttUser = "";
+        public int MqttPort = 1883;
+        /// <summary>Kept encrypted for this Windows user (DPAPI) in settings.ini.</summary>
+        public string MqttPass = "";
 
         static readonly string Dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TitanMon");
@@ -69,6 +77,15 @@ namespace TitanMon
                 s.DiscordSessions = Bool(kv, "DiscordSessions", s.DiscordSessions);
                 if (kv.TryGetValue("BaselineStart", out var bs) && DateTime.TryParse(bs, CultureInfo.InvariantCulture, DateTimeStyles.None, out var b)) s.BaselineStart = b;
                 else { s.BaselineStart = DateTime.Now; s.Save(); }
+                s.WebEnabled = Bool(kv, "WebEnabled", false);
+                if (kv.TryGetValue("WebPort", out var wp) && int.TryParse(wp, out var wpi) && wpi >= 1024 && wpi <= 65535) s.WebPort = wpi;
+                if (kv.TryGetValue("WebCode", out var wc)) s.WebCode = wc;
+                s.MqttEnabled = Bool(kv, "MqttEnabled", false);
+                s.MqttTls = Bool(kv, "MqttTls", false);
+                if (kv.TryGetValue("MqttHost", out var mh)) s.MqttHost = mh;
+                if (kv.TryGetValue("MqttUser", out var mu)) s.MqttUser = mu;
+                if (kv.TryGetValue("MqttPort", out var mp) && int.TryParse(mp, out var mpi) && mpi > 0 && mpi <= 65535) s.MqttPort = mpi;
+                if (kv.TryGetValue("MqttPass", out var mw)) s.MqttPass = Unprotect(mw);
                 if (kv.TryGetValue("LastHealthAlert", out var ha) && DateTime.TryParse(ha, CultureInfo.InvariantCulture, DateTimeStyles.None, out var a)) s.LastHealthAlert = a;
                 if (kv.TryGetValue("SkipVersion", out var v)) s.SkipVersion = v;
                 // Missing in files written before 1.0.2: the app has just been updated.
@@ -105,9 +122,42 @@ namespace TitanMon
                     "DiscordSessions=" + (DiscordSessions ? "1" : "0"),
                     "BaselineStart=" + BaselineStart.ToString("s", c),
                     "LastHealthAlert=" + LastHealthAlert.ToString("s", c),
+                    "WebEnabled=" + (WebEnabled ? "1" : "0"),
+                    "WebPort=" + WebPort.ToString(c),
+                    "WebCode=" + WebCode,
+                    "MqttEnabled=" + (MqttEnabled ? "1" : "0"),
+                    "MqttHost=" + MqttHost,
+                    "MqttPort=" + MqttPort.ToString(c),
+                    "MqttUser=" + MqttUser,
+                    "MqttPass=" + Protect(MqttPass),
+                    "MqttTls=" + (MqttTls ? "1" : "0"),
                 });
             }
             catch { }
+        }
+
+        static string Protect(string plain)
+        {
+            if (string.IsNullOrEmpty(plain)) return "";
+            try
+            {
+                var data = System.Security.Cryptography.ProtectedData.Protect(
+                    System.Text.Encoding.UTF8.GetBytes(plain), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                return "dpapi:" + Convert.ToBase64String(data);
+            }
+            catch { return ""; }
+        }
+
+        static string Unprotect(string stored)
+        {
+            if (string.IsNullOrEmpty(stored) || !stored.StartsWith("dpapi:")) return "";
+            try
+            {
+                var data = System.Security.Cryptography.ProtectedData.Unprotect(
+                    Convert.FromBase64String(stored.Substring(6)), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                return System.Text.Encoding.UTF8.GetString(data);
+            }
+            catch { return ""; }
         }
 
         public static string LanguageOrAuto(string v) => v == "en" || v == "it" ? v : "auto";
