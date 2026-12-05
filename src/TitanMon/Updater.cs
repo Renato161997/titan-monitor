@@ -78,7 +78,7 @@ namespace TitanMon
                     Set(UpdateState.Available);
                     return;
                 }
-                await InstallAsync(release);
+                await InstallAsync(release, WindowOpen?.Invoke() == true);
             });
         }
 
@@ -88,8 +88,11 @@ namespace TitanMon
             var release = await GetLatestAsync();
             if (release == null || !IsNewer(release.Version, Current)) { Set(UpdateState.UpToDate); return; }
             Latest = release.Version;
-            await InstallAsync(release);
+            await InstallAsync(release, true);
         });
+
+        /// <summary>Whether the window is on screen: the new version then reopens it.</summary>
+        public Func<bool> WindowOpen;
 
         async Task Run(Func<Task> work)
         {
@@ -157,7 +160,7 @@ namespace TitanMon
         static bool TrustedUrl(string url) =>
             url.StartsWith("https://github.com/" + Repository + "/releases/download/", StringComparison.OrdinalIgnoreCase);
 
-        async Task InstallAsync(Release r)
+        async Task InstallAsync(Release r, bool reopen)
         {
             if (!TrustedUrl(r.ZipUrl) || !TrustedUrl(r.ShaUrl)) throw new InvalidOperationException("Indirizzo di download inatteso.");
             Set(UpdateState.Downloading);
@@ -189,7 +192,8 @@ namespace TitanMon
             Set(UpdateState.Installing);
             Process.Start(new ProcessStartInfo("powershell.exe",
                 $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" " +
-                $"-Source \"{files}\" -Target \"{InstallDir}\" -Version {r.Version} -WaitPid {Process.GetCurrentProcess().Id}")
+                $"-Source \"{files}\" -Target \"{InstallDir}\" -Version {r.Version} -WaitPid {Process.GetCurrentProcess().Id}" +
+                (reopen ? " -Open" : ""))
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
