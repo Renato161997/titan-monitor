@@ -2,22 +2,34 @@ name: release
 on:
   push:
     tags: ['v*']
+  # Also from the Actions tab: builds main and creates the tag with the release.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versione (es. 1.0.1)
+        required: true
 permissions:
   contents: write
+env:
+  VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '' }}
 jobs:
   release:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
+      - name: Version
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: '"VERSION=${{ github.ref_name }}".Replace("VERSION=v", "VERSION=") | Out-File -Append $env:GITHUB_ENV'
       - name: Clone
         shell: pwsh
-        run: git clone --depth 1 -b "${{ github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+        run: git clone --depth 1 -b "${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
       - name: Build and package
         shell: pwsh
-        run: ./tools/package.ps1 -Version "${{ github.ref_name }}".TrimStart('v')
+        run: ./tools/package.ps1 -Version "$env:VERSION"
       - name: Self-test
         shell: pwsh
         run: |
@@ -30,12 +42,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
+          $v = $env:VERSION
           $notes = 'CHANGELOG.md'
           $section = if (Test-Path $notes) {
             $text = Get-Content $notes -Raw
             if ($text -match "(?ms)^## $([regex]::Escape($v))\s*\r?\n(.*?)(?=^## |\z)") { $Matches[1].Trim() } }
           if (-not $section) { $section = "Titan Monitor $v" }
           $section | Set-Content -Encoding utf8 notes.md
-          gh release create "${{ github.ref_name }}" "dist/TitanMon-$v.zip" "dist/TitanMon-$v.zip.sha256" `
-            --repo "${{ github.repository }}" --title "Titan Monitor $v" --notes-file notes.md
+          gh release create "v$v" "dist/TitanMon-$v.zip" "dist/TitanMon-$v.zip.sha256" `
+            --repo "${{ github.repository }}" --target main --title "Titan Monitor $v" --notes-file notes.md
