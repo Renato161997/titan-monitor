@@ -12,7 +12,11 @@
 - The interface adapts to phones and narrow windows.
 - Linux preview: a small service (Rust, about 1 MB) that reads hwmon, RAPL, AMD and NVIDIA GPUs,
   network and the iCUE LINK hub, and serves the same interface to the browser. Overview, charts and
-  sensors for now.
+  sensors for now. Builds for x86-64 and 64-bit Arm (Raspberry Pi 4/5), runs as its own
+  unprivileged user and updates itself daily from the releases, with a rollback if the new
+  version does not start.
+- Kiosk view (`/kiosk.html`) for small touch displays: one screen at 800×480, a tap shows the last
+  hour, dimmed at night. Raspberry Pi SoC temperature, fan, per-core load, disk use and uptime.
 
 ## 1.2.0
 

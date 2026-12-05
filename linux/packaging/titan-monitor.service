@@ -7,9 +7,13 @@ After=network.target
 ExecStart=/usr/local/bin/titan-monitor
 Restart=on-failure
 RestartSec=5
+# Own system user. The two root-only sources (CPU package energy and the iCUE LINK hub) are made
+# readable to its group by titan-monitor.rules and titan-monitor-tmpfiles.conf.
+User=titan-monitor
+Group=titan-monitor
+MemoryMax=96M
+CPUQuota=20%
 
-# Root only to read RAPL power and the iCUE LINK hub (both root-only files); no capabilities,
-# read-only system, no access to home folders.
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes

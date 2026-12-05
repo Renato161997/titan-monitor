@@ -1,10 +1,12 @@
 //! Titan Monitor for Linux: reads the sensors once a second and serves the same interface as the
 //! Windows app to a browser. Read-only.
 
+mod host;
 mod icue;
 mod net;
 mod server;
 mod sysfs;
+mod update;
 
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -81,6 +83,7 @@ struct Snapshot {
     adapters: Vec<net::Adapter>,
     session_rx: u64,
     session_tx: u64,
+    host: Value,
 }
 
 fn now_ms() -> i64 {
@@ -179,6 +182,7 @@ impl Snapshot {
             "fans": fans,
             "details": details,
             "alerts": [],
+            "host": self.host,
         })
     }
 
@@ -346,6 +350,24 @@ fn main() {
     }
     let once = std::env::args().any(|a| a == "--once");
     let cfg = config();
+    if std::env::args().any(|a| a == "--update") {
+        let force = std::env::args().any(|a| a == "--force");
+        let ip = cfg.listen.ip();
+        let ip = if ip.is_unspecified() {
+            "127.0.0.1".parse().unwrap()
+        } else {
+            ip
+        };
+        let health = format!("http://{}/healthz", SocketAddr::new(ip, cfg.listen.port()));
+        match update::update(VERSION, &health, force) {
+            Ok(m) => println!("titan-monitor: {m}"),
+            Err(e) => {
+                eprintln!("titan-monitor: update failed: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let app = Arc::new(App {
         shared: Mutex::new(Shared {
             series: vec![VecDeque::new(); KEYS.len()],
@@ -367,6 +389,7 @@ fn main() {
 
     let mut sensors = sysfs::Sensors::new();
     let mut network = net::Network::default();
+    let mut host = host::Host::default();
     let mut hub = icue::Hub::new();
     let mut hub_at = Instant::now() - Duration::from_secs(10);
     let mut hub_last = icue::Reading::default();
@@ -383,6 +406,7 @@ fn main() {
             t: now_ms(),
             sys: Arc::new(sys),
             adapters: network.poll(),
+            host: host.read(),
             ..Default::default()
         };
         snap.session_rx = network.session_rx;

@@ -16,7 +16,9 @@ cooler is ageing, how a gaming session went, and getting told without having the
 - **Prometheus:** metrics at `/metrics`.
 - **Home Assistant:** MQTT with discovery.
 - **Footprint:** CPU and memory used by Titan Monitor and its window.
-- **Linux preview:** a Rust service with the same interface in the browser.
+- **Linux preview:** a Rust service with the same interface in the browser, for x86-64 and Arm,
+  unprivileged, with daily automatic updates.
+- **Kiosk view:** one screen for small touch displays such as the Raspberry Pi panel.
 
 ## Next
 

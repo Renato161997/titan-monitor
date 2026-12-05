@@ -98,21 +98,24 @@ pub struct Sensors {
 impl Sensors {
     pub fn new() -> Self {
         let r = root();
-        let cpu_name = read(r.join("proc/cpuinfo"))
-            .and_then(|s| {
-                s.lines().find(|l| l.starts_with("model name")).map(|l| {
-                    l.split_once(':')
-                        .map(|x| x.1)
-                        .unwrap_or("")
-                        .trim()
-                        .to_string()
-                })
-            })
+        let cpuinfo = read(r.join("proc/cpuinfo")).unwrap_or_default();
+        let cpu_name = cpuinfo
+            .lines()
+            .find(|l| l.starts_with("model name"))
+            .and_then(|l| l.split_once(':'))
+            .map(|x| x.1.trim().to_string())
+            .or_else(|| arm_cpu(&cpuinfo))
             .unwrap_or_else(|| "CPU".into());
         let vendor = read(r.join("sys/class/dmi/id/board_vendor")).unwrap_or_default();
         let name = read(r.join("sys/class/dmi/id/board_name")).unwrap_or_default();
-        let board =
-            Some(format!("{} {}", vendor, name).trim().to_string()).filter(|b| !b.is_empty());
+        // Single-board computers have no DMI; the device tree names the board.
+        let board = Some(format!("{} {}", vendor, name).trim().to_string())
+            .filter(|b| !b.is_empty())
+            .or_else(|| {
+                read(r.join("proc/device-tree/model"))
+                    .map(|m| m.trim_end_matches('\0').trim().to_string())
+                    .filter(|m| !m.is_empty())
+            });
         Sensors {
             stat: None,
             energy: None,
@@ -138,12 +141,28 @@ impl Sensors {
         for chip in chips(&r) {
             match chip.name.as_str() {
                 "k10temp" | "zenpower" | "coretemp" | "cpu_thermal" => cpu_temps(&chip, &mut s),
+                "pwmfan" | "rpi_fan" => {
+                    // Single fan on the board (Raspberry Pi, SBCs): one clear name.
+                    if let Some((_, rpm)) = inputs(&chip, "fan", 1.0).first() {
+                        s.fans.push(Fan {
+                            name: "Fan".into(),
+                            source: "board",
+                            rpm: Some(*rpm),
+                        });
+                    }
+                }
                 "amdgpu" => amd_gpu(&chip, &mut s),
                 "nvme" | "drivetemp" => disk(&chip, &r, &mut s),
                 "acpitz" | "iwlwifi_1" | "nouveau" | "radeon" => {}
                 n if n.starts_with("nvme") => disk(&chip, &r, &mut s),
                 _ => board_chip(&chip, &mut s),
             }
+        }
+        if s.cpu.temp.is_none() {
+            // SoCs without a CPU hwmon chip still have the thermal zone.
+            s.cpu.temp = num(r.join("sys/class/thermal/thermal_zone0/temp"))
+                .map(|m| m / 1000.0)
+                .filter(|t| (-20.0..=125.0).contains(t));
         }
         if s.gpu.name.is_empty() {
             if let Some(g) = self.nvidia() {
@@ -252,6 +271,27 @@ impl Sensors {
         self.nvidia = Some((g.clone(), Instant::now()));
         Some(g)
     }
+}
+
+/// Arm cores report a part number instead of a model name.
+fn arm_cpu(cpuinfo: &str) -> Option<String> {
+    let parts: Vec<&str> = cpuinfo
+        .lines()
+        .filter(|l| l.starts_with("CPU part"))
+        .filter_map(|l| l.split_once(':').map(|x| x.1.trim()))
+        .collect();
+    let core = match *parts.first()? {
+        "0xd03" => "Cortex-A53",
+        "0xd04" => "Cortex-A35",
+        "0xd05" => "Cortex-A55",
+        "0xd07" => "Cortex-A57",
+        "0xd08" => "Cortex-A72",
+        "0xd0b" => "Cortex-A76",
+        "0xd0d" => "Cortex-A77",
+        "0xd41" => "Cortex-A78",
+        _ => "Arm",
+    };
+    Some(format!("{}× {core}", parts.len()))
 }
 
 fn det(group: &str, label: &str, value: Option<f64>, unit: &'static str) -> Reading {

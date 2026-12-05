@@ -63,6 +63,27 @@ jobs:
         run: |
           cargo build --release
           ./tests/fake-root.sh target/release/titan-monitor
+          ./tests/fake-pi.sh target/release/titan-monitor
+
+  linux-arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Clone
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
+        env:
+          REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
+      - name: Build and test on Arm (Raspberry Pi)
+        working-directory: linux
+        run: |
+          cargo test --release
+          cargo build --release
+          ./tests/fake-pi.sh target/release/titan-monitor
+          ./tests/fake-root.sh target/release/titan-monitor
 
   windows:
     runs-on: windows-latest

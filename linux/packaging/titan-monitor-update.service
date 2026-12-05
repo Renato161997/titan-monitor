@@ -1,0 +1,12 @@
+[Unit]
+Description=Titan Monitor update check
+Documentation=https://github.com/Renato161997/titan-monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Downloads the latest release for this architecture, checks it against the release's SHA-256,
+# installs it and puts the previous version back if the service does not answer within 30 s.
+ExecStart=/usr/local/bin/titan-monitor --update
+StateDirectory=titan-monitor

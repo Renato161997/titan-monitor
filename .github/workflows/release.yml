@@ -78,8 +78,17 @@ jobs:
 
   linux:
     needs: release
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64  # Raspberry Pi 4/5 and other 64-bit Arm boards
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    env:
+      ARCH: ${{ matrix.arch }}
     steps:
       - name: Version
         run: echo "VERSION=${INPUT:-${REF#v}}" >> "$GITHUB_ENV"
@@ -90,22 +99,23 @@ jobs:
         run: git clone --depth 1 -b "$BRANCH" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
         env:
           BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || github.ref_name }}
-      # Static (musl) binary: runs on any x86-64 distribution, whatever its glibc.
+      # Static (musl) binary: runs on any distribution of that architecture, whatever its glibc.
       - name: Toolchain
         run: |
           sudo apt-get install -y -q musl-tools > /dev/null
-          rustup target add x86_64-unknown-linux-musl
+          rustup target add "$ARCH-unknown-linux-musl"
       - name: Test and build
         working-directory: linux
         run: |
           cargo test --release
-          TITANMON_VERSION="$VERSION" cargo build --release --target x86_64-unknown-linux-musl
-          ./tests/fake-root.sh target/x86_64-unknown-linux-musl/release/titan-monitor
+          TITANMON_VERSION="$VERSION" cargo build --release --target "$ARCH-unknown-linux-musl"
+          ./tests/fake-root.sh "target/$ARCH-unknown-linux-musl/release/titan-monitor"
+          ./tests/fake-pi.sh "target/$ARCH-unknown-linux-musl/release/titan-monitor"
       - name: Package
         run: |
-          name="titan-monitor-$VERSION-linux-x86_64"
+          name="titan-monitor-$VERSION-linux-$ARCH"
           mkdir -p "dist/$name"
-          cp linux/target/x86_64-unknown-linux-musl/release/titan-monitor linux/packaging/* "dist/$name/"
+          cp "linux/target/$ARCH-unknown-linux-musl/release/titan-monitor" linux/packaging/* "dist/$name/"
           cp assets/logo.svg "dist/$name/titan-monitor.svg"
           cp LICENSE THIRD-PARTY-NOTICES.md "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"

@@ -23,6 +23,12 @@ const FILES: &[(&str, &str, &[u8])] = &[
     ("i18n.js", "text/javascript; charset=utf-8", ui!("i18n.js")),
     ("app.css", "text/css; charset=utf-8", ui!("app.css")),
     ("logo.svg", "image/svg+xml", ui!("logo.svg")),
+    ("kiosk.html", "text/html; charset=utf-8", ui!("kiosk.html")),
+    (
+        "kiosk.js",
+        "text/javascript; charset=utf-8",
+        ui!("kiosk.js"),
+    ),
     (
         "uPlot.iife.min.js",
         "text/javascript; charset=utf-8",
@@ -184,6 +190,10 @@ fn handle<S: Source>(
     let req = parse(&stream)?;
     if req.method != "GET" {
         return respond(&mut stream, "405 Method Not Allowed", "text/plain", "", b"");
+    }
+    // Liveness for the updater and watchdogs: no data, so no code needed.
+    if req.path == "/healthz" {
+        return respond(&mut stream, "200 OK", "text/plain", "", b"ok");
     }
     if let Some(code) = code {
         let by_query = same(req.query_code.as_deref(), code);
