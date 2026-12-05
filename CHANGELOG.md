@@ -1,9 +1,19 @@
-# Novità
+# Changelog
+
+## 1.0.1
+
+- Network: download and upload of the active adapter on the overview, a one-hour chart and every
+  adapter on the Sensors page.
+- Works on any PC: without a Corsair hub the cooler section, its alerts and its settings are hidden.
+- Report a problem from the settings or the tray menu: opens a GitHub issue with the system details.
+- The taskbar, Start menu and desktop shortcuts show the new logo.
+- A fast case fan is no longer taken for a pump on PCs without a liquid cooler.
+- Proprietary license.
 
 ## 1.0.0
 
-- Nuova interfaccia: panoramica, grafici, sensori, avvisi e impostazioni.
-- Aggiornamenti automatici da GitHub, con ritorno alla versione precedente se la nuova non parte.
-- Controllo del driver PawnIO, con il pulsante Ripara.
-- La finestra libera la memoria quando la chiudi: resta solo l'icona.
-- Nuovo logo.
+- New interface: overview, charts, sensors, alerts and settings.
+- Automatic updates from GitHub, with rollback if the new version does not start.
+- PawnIO driver check, with a Repair button.
+- The window frees its memory when closed; only the tray icon stays.
+- New logo.

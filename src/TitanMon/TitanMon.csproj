@@ -34,5 +34,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="ui\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
   </ItemGroup>
 </Project>

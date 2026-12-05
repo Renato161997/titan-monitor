@@ -19,6 +19,7 @@ namespace TitanMon
                 ["name"] = s.CoolerName,
                 ["pumpSource"] = s.PumpSource,
                 ["board"] = s.Board,
+                ["seen"] = s.CoolerSeen,
             },
             ["cooler"] = new Dictionary<string, object>
             {
@@ -52,6 +53,21 @@ namespace TitanMon
                 ["used"] = Json.R(s.RamUsed),
                 ["total"] = Json.R(s.RamTotal),
                 ["load"] = Json.R(s.RamLoad, 0),
+            },
+            ["net"] = new Dictionary<string, object>
+            {
+                ["name"] = s.Net?.Name,
+                ["kind"] = s.Net?.Kind,
+                ["down"] = Json.R(s.Net?.Down, 0),
+                ["up"] = Json.R(s.Net?.Up, 0),
+                ["link"] = s.Net?.LinkSpeed,
+                ["rx"] = s.NetSessionDown,
+                ["tx"] = s.NetSessionUp,
+                ["adapters"] = s.Adapters.Select(a => new Dictionary<string, object>
+                {
+                    ["name"] = a.Name, ["kind"] = a.Kind, ["primary"] = a.Primary,
+                    ["down"] = Json.R(a.Down, 0), ["up"] = Json.R(a.Up, 0),
+                }).ToList(),
             },
             ["disks"] = s.Disks.Select(d => new Dictionary<string, object>
             {

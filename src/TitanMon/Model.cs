@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using TitanMon.Sensors;
+
 namespace TitanMon
 {
     public sealed class Reading
@@ -58,6 +60,11 @@ namespace TitanMon
 
         public string Board;
         public DriverState Driver = DriverState.Ok;
+        public bool CoolerSeen;
+
+        public NetAdapter Net;
+        public long NetSessionDown, NetSessionUp;
+        public readonly List<NetAdapter> Adapters = new List<NetAdapter>();
 
         public readonly List<Fan> Fans = new List<Fan>();
         public readonly List<Disk> Disks = new List<Disk>();

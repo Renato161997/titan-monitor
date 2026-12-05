@@ -16,6 +16,7 @@ namespace TitanMon
         public string PumpHeader = "";
         public bool AutoUpdate = true;
         public string SkipVersion = "";
+        public bool CoolerSeen;
 
         static readonly string Dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TitanMon");
@@ -26,7 +27,14 @@ namespace TitanMon
             var s = new Settings();
             try
             {
-                if (!File.Exists(FilePath)) return s;
+                if (!File.Exists(FilePath))
+                {
+                    // Before 1.0.1 the app was used only with a TITAN: its data folder means a cooler.
+                    // Saved right away, so the folder created from now on does not count.
+                    s.CoolerSeen = Directory.Exists(Dir);
+                    s.Save();
+                    return s;
+                }
                 var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var line in File.ReadAllLines(FilePath))
                 {
@@ -39,6 +47,8 @@ namespace TitanMon
                 s.PumpMin = Num(kv, "PumpMin", s.PumpMin, 0, 5000);
                 s.Sound = Bool(kv, "Sound", s.Sound);
                 s.AutoUpdate = Bool(kv, "AutoUpdate", s.AutoUpdate);
+                // Settings saved before 1.0.1 come from TITAN owners.
+                s.CoolerSeen = Bool(kv, "CoolerSeen", true);
                 if (kv.TryGetValue("TrayMetric", out var m)) s.TrayMetric = m == "cpu" ? "cpu" : "liquid";
                 if (kv.TryGetValue("PumpHeader", out var h)) s.PumpHeader = h;
                 if (kv.TryGetValue("SkipVersion", out var v)) s.SkipVersion = v;
@@ -64,6 +74,7 @@ namespace TitanMon
                     "PumpHeader=" + PumpHeader,
                     "AutoUpdate=" + (AutoUpdate ? "1" : "0"),
                     "SkipVersion=" + SkipVersion,
+                    "CoolerSeen=" + (CoolerSeen ? "1" : "0"),
                 });
             }
             catch { }

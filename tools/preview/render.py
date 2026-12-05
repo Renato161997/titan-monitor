@@ -15,7 +15,9 @@ index.write_text("\n".join(l for l in index.read_text().splitlines() if "Content
 shots = {
     "panoramica": "page=panoramica",
     "panoramica-senza-hub": "page=panoramica&hub=notfound&driver=unavailable",
+    "panoramica-generico": "page=panoramica&cooler=none",
     "grafici": "page=grafici",
+    "grafici-generico": "page=grafici&cooler=none",
     "sensori": "page=sensori",
     "avvisi": "page=avvisi&alerts=1",
     "impostazioni": "page=impostazioni&update=available",

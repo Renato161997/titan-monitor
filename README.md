@@ -1,35 +1,70 @@
 <p align="center"><img src="assets/logo.png" width="96" alt=""></p>
 <h1 align="center">Titan Monitor</h1>
 
-Monitor per Windows del Corsair iCUE LINK TITAN 360: liquido, pompa e ventole dal System Hub,
-più CPU, GPU, memoria e dischi. Non manda mai comandi che cambiano pompa o ventole.
+<p align="center">A lightweight hardware monitor for Windows: CPU, GPU, memory, disks, network<br>
+and, with a Corsair iCUE LINK cooler, liquid temperature, pump and fans.</p>
 
-## Installazione
+## Features
 
-1. Scarica `TitanMon-x.y.z.zip` dall'ultima [release](https://github.com/Renato161997/titan-monitor/releases/latest) ed estrailo.
-2. Doppio clic su **Installa.cmd** e conferma la richiesta di Windows.
+- Temperatures, load, clocks and power for CPU and GPU; memory, disks and motherboard fans.
+- Network throughput for the active adapter, with a one-hour history.
+- Corsair iCUE LINK coolers (TITAN and other System Hub devices): liquid temperature, pump and
+  fan speeds. Read-only: it never sends commands that change the pump or the fans.
+- Charts for the last hour, alerts for a slow pump or high temperatures, a live value in the tray.
+- Updates itself from GitHub releases and rolls back if a new version fails to start.
 
-L'app parte all'accesso, nell'area di notifica, e si aggiorna da sola.
-Si disinstalla da **App installate** o con `Disinstalla.cmd`.
+The interface is in Italian for now.
 
-Serve il driver [PawnIO](https://pawnio.eu) (installato da `Installa.cmd`) per temperatura,
-frequenza e potenza della CPU e per le ventole della scheda madre.
+## Requirements
 
-## Sviluppo
+- Windows 10 or 11, 64-bit. .NET Framework 4.8 and the WebView2 runtime are already part of Windows.
+- Administrator rights to install, since reading the sensors needs a driver.
+- The [PawnIO](https://pawnio.eu) driver for CPU temperature, clocks and power and for motherboard
+  fans. The installer adds it.
 
-- `src/TitanMon`: app (.NET Framework 4.8, WinForms + WebView2) e interfaccia in `ui/`.
-- `installer`: installazione, disinstallazione e `update.ps1`, che installa una release verificata
-  e torna alla versione precedente se la nuova non produce letture entro 90 secondi.
-- `tools/package.ps1 -Version x.y.z`: build e pacchetto in `dist/`.
-- `tools/preview/render.py`: schermate dell'interfaccia con dati di esempio.
+## Compatibility
 
-Una release si pubblica da **Actions → release → Run workflow** con il numero di versione
-(o con un tag `vX.Y.Z`): compila, prova l'eseguibile, crea il tag e allega zip e SHA-256.
-Le app installate la trovano entro 6 ore. Le novità vanno in `CHANGELOG.md`.
+| | |
+|---|---|
+| CPU, GPU, memory, disks, network | Most Intel and AMD CPUs, NVIDIA, AMD and Intel GPUs |
+| Motherboard fans and temperatures | Depends on the board's monitoring chip; laptops expose few |
+| Liquid, pump and radiator fans | Corsair iCUE LINK System Hub; another AIO's pump if it is on a motherboard header |
 
-## Licenza
+Without a Corsair hub the cooler section is hidden and the app works as a general system monitor.
+Windows on ARM is not tested.
 
-Software proprietario, tutti i diritti riservati: il codice è visibile ma non può essere
-copiato, modificato o ridistribuito. Le release ufficiali si possono scaricare e usare
-gratuitamente per uso personale. Dettagli in [LICENSE](LICENSE); i componenti di terze parti
-hanno le proprie licenze ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
+## Install
+
+1. Download `TitanMon-x.y.z.zip` from the [latest release](https://github.com/Renato161997/titan-monitor/releases/latest) and extract it.
+2. Double-click **Installa.cmd** and confirm the Windows prompt.
+
+The executable is not code-signed, so SmartScreen may show "Windows protected your PC": choose
+**More info → Run anyway**.
+
+The app starts at sign-in in the notification area and keeps itself up to date.
+Uninstall it from **Installed apps** or with `Disinstalla.cmd`.
+
+## Problems
+
+Use **Segnala un problema** (Report a problem) in the app's settings or tray menu: it opens a
+[GitHub issue](https://github.com/Renato161997/titan-monitor/issues/new/choose) with your system
+details filled in. If the CPU shows no temperature, press **Ripara** (Repair) on the driver banner first.
+
+## Development
+
+- `src/TitanMon`: the app (.NET Framework 4.8, WinForms + WebView2), interface in `ui/`.
+- `installer`: install, uninstall and `update.ps1`, which installs a verified release and restores
+  the previous version if the new one produces no readings within 90 seconds.
+- `tools/package.ps1 -Version x.y.z`: build and package into `dist/`.
+- `tools/preview/render.py`: interface screenshots with sample data.
+
+Publish a release from **Actions → release → Run workflow** with the version number (or by pushing
+a `vX.Y.Z` tag): it builds, self-tests the executable, creates the tag and attaches the zip and
+its SHA-256. Installed apps pick it up within 6 hours. Release notes come from `CHANGELOG.md`.
+
+## License
+
+Proprietary, all rights reserved. The source is visible but may not be copied, modified or
+redistributed. Official releases are free to download and use for personal purposes. See
+[LICENSE](LICENSE); third-party components keep their own licenses
+([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
