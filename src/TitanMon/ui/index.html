@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'">
+<title>Titan Monitor</title>
+<link rel="stylesheet" href="uPlot.min.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><img src="logo.svg" alt=""><span>Titan Monitor</span></div>
+  <nav id="nav">
+    <button data-page="panoramica" class="on">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+      Panoramica
+    </button>
+    <button data-page="grafici">
+      <svg viewBox="0 0 24 24"><path d="M3.5 19.5h17"/><path d="M5 15l4.5-5 4 3.5L19 6.5"/></svg>
+      Grafici
+    </button>
+    <button data-page="sensori">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="1.8"/><circle cx="16" cy="12" r="1.8"/><circle cx="10" cy="17" r="1.8"/></svg>
+      Sensori
+    </button>
+    <button data-page="avvisi">
+      <svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5h4"/></svg>
+      Avvisi <span class="count" id="alertCount" hidden></span>
+    </button>
+    <button data-page="impostazioni">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-2.3 1.3L14.5 21h-4l-.3-2.3a7 7 0 0 1-2.3-1.3l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-3L4 9.3l2-3.4 1.9.7a7 7 0 0 1 2.3-1.3L10.5 3h4l.3 2.3a7 7 0 0 1 2.3 1.3l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 3z"/></svg>
+      Impostazioni
+    </button>
+  </nav>
+  <div class="side-foot">
+    <div class="status">
+      <div class="name" id="hubName">Corsair TITAN</div>
+      <div class="state"><i class="dot" id="hubDot"></i><span id="hubState">In attesa</span></div>
+    </div>
+    <div class="version"><span id="version"></span><button class="pill" id="updatePill" hidden>Aggiorna</button></div>
+  </div>
+</aside>
+
+<main>
+  <header class="top">
+    <div>
+      <h1 id="title">Panoramica</h1>
+      <p class="sub" id="machine"></p>
+    </div>
+    <div class="seg" id="range" hidden>
+      <button data-s="300">5 min</button><button data-s="900" class="on">15 min</button><button data-s="3600">1 ora</button>
+    </div>
+    <label class="search" id="searchBox" hidden>
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+      <input id="search" placeholder="Cerca un sensore" spellcheck="false">
+    </label>
+  </header>
+
+  <div class="banner" id="driverBanner" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>
+    <div>
+      <b>Driver dei sensori non attivo</b>
+      <p>Temperatura, frequenza e potenza della CPU e le ventole della scheda madre non sono leggibili.</p>
+    </div>
+    <button class="btn" id="repair">Ripara</button>
+  </div>
+
+  <div class="scroll">
+    <section class="page on" id="panoramica">
+      <div class="grid">
+        <article class="card s12">
+          <div class="card-head">
+            <h2 id="coolerName">Corsair TITAN</h2>
+            <span class="chip" id="coolerChip">In attesa</span>
+          </div>
+          <div class="hero">
+            <div>
+              <div class="label">Liquido</div>
+              <div class="big" id="liquid">–</div>
+              <div class="note" id="liquidNote" hidden>
+                Serve il System Hub collegato alla USB. <button id="howBtn">Come</button>
+              </div>
+              <ol class="howto" id="howto" hidden>
+                <li>Collega il cavo USB del System Hub a un header USB 2.0 della scheda madre.</li>
+                <li>Chiudi iCUE se è aperto: il hub accetta un solo programma.</li>
+                <li>Riavvia il PC.</li>
+              </ol>
+            </div>
+            <div class="stats">
+              <div class="stat">
+                <div class="label">Pompa</div>
+                <div class="v" id="pump">–</div>
+                <div class="src" id="pumpSrc"></div>
+              </div>
+              <div class="stat">
+                <div class="label">Ventole radiatore</div>
+                <div class="v" id="fansAvg">–</div>
+                <div class="src" id="fansSrc"></div>
+              </div>
+            </div>
+            <div class="spark-wrap">
+              <div class="spark-legend"><span id="sparkMain"><i style="background:var(--liquid)"></i>Liquido</span><span><i style="background:var(--pump)"></i>Pompa</span></div>
+              <div class="spark" id="coolerSpark"></div>
+              <div class="spark-range" id="sparkRange"></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card s6" id="cpuCard"></article>
+        <article class="card s6" id="gpuCard"></article>
+
+        <article class="card s4 mem">
+          <div class="card-head"><h2>Memoria</h2><span class="hint" id="ramHint"></span></div>
+          <div class="v" id="ramUsed">–</div>
+          <div class="bar"><i id="ramBar" style="background: var(--ram)"></i></div>
+          <div class="foot"><span id="ramFree"></span><span id="ramLoad"></span></div>
+        </article>
+        <article class="card s8">
+          <div class="card-head"><h2>Dischi</h2><span class="hint" id="diskHint"></span></div>
+          <div id="disks"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="page" id="grafici">
+      <div class="grid">
+        <article class="card s8 fill">
+          <div class="card-head"><h2>Temperature</h2><div class="legend" id="lgTemp"></div></div>
+          <div class="chart" id="chTemp"></div>
+        </article>
+        <article class="card s4" id="fanList"></article>
+        <article class="card s12">
+          <div class="card-head"><h2>Velocità</h2><div class="legend" id="lgRpm"></div></div>
+          <div class="chart" id="chRpm"></div>
+        </article>
+        <article class="card s12">
+          <div class="card-head"><h2>Carico e potenza</h2><div class="legend" id="lgLoad"></div></div>
+          <div class="chart" id="chLoad"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="page" id="sensori">
+      <div class="cols" id="sensorCols"></div>
+    </section>
+
+    <section class="page" id="avvisi">
+      <div class="grid">
+        <article class="card s7">
+          <div class="card-head"><h2>Soglie</h2><span class="hint">Avviso dopo 5 s (pompa) o 10 s</span></div>
+          <div id="rules"></div>
+        </article>
+        <article class="card s5">
+          <div class="card-head"><h2>Cronologia</h2><span class="hint" id="eventsHint"></span></div>
+          <div id="events"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="page" id="impostazioni">
+      <div class="grid">
+        <article class="card s7">
+          <div class="card-head"><h2>Generali</h2></div>
+          <div class="set">
+            <div><div class="t">Icona nell'area di notifica</div><div class="d">Il valore mostrato accanto all'orologio.</div></div>
+            <div class="ctl seg" id="trayMetric"><button data-v="liquid">Liquido</button><button data-v="cpu">CPU</button></div>
+          </div>
+          <div class="set">
+            <div><div class="t">Suono con gli avvisi</div></div>
+            <label class="switch"><input type="checkbox" id="sound"><i></i></label>
+          </div>
+          <div class="set">
+            <div><div class="t">Giri della pompa</div><div class="d">Se il hub non è collegato, da quale connettore della scheda madre leggerli.</div></div>
+            <div class="ctl"><select id="pumpHeader"></select></div>
+          </div>
+        </article>
+        <article class="card s5">
+          <div class="card-head"><h2>Aggiornamenti</h2><span class="chip" id="updChip"></span></div>
+          <div class="set">
+            <div><div class="t" id="updTitle">Versione</div><div class="d" id="updDesc"></div></div>
+            <div class="ctl"><button class="btn" id="updAction">Controlla</button></div>
+          </div>
+          <div class="notes" id="updNotes" hidden></div>
+          <div class="set">
+            <div><div class="t">Installa da solo</div><div class="d">Scarica, verifica e installa; se la nuova versione non parte torna alla precedente.</div></div>
+            <label class="switch"><input type="checkbox" id="autoUpdate"><i></i></label>
+          </div>
+        </article>
+        <article class="card s7">
+          <div class="card-head"><h2>Driver dei sensori</h2><span class="chip" id="drvChip"></span></div>
+          <div class="set">
+            <div><div class="t">PawnIO</div><div class="d">Serve per CPU e scheda madre. Ripara riavvia il driver e, se non basta, lo reinstalla.</div></div>
+            <div class="ctl"><button class="btn" id="repair2">Ripara</button></div>
+          </div>
+        </article>
+        <article class="card s5">
+          <div class="card-head"><h2>Informazioni</h2></div>
+          <div class="kv"><span>Scheda madre</span><b id="infoBoard">–</b></div>
+          <div class="kv"><span>Firmware hub</span><b id="infoFw">–</b></div>
+          <div class="kv"><span>Codice sorgente</span><b><a href="#" id="repoLink" style="color: var(--liquid)">GitHub</a></b></div>
+        </article>
+      </div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="uPlot.iife.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

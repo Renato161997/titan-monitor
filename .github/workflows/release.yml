@@ -1,0 +1,41 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Clone
+        shell: pwsh
+        run: git clone --depth 1 -b "${{ github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build and package
+        shell: pwsh
+        run: ./tools/package.ps1 -Version "${{ github.ref_name }}".TrimStart('v')
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist -Recurse -Filter TitanMon.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '--selftest' -Wait -PassThru
+          Get-Content (Join-Path $env:TEMP 'titanmon-selftest.json')
+          if ($p.ExitCode -ne 0) { throw "self-test exit $($p.ExitCode)" }
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $notes = 'CHANGELOG.md'
+          $section = if (Test-Path $notes) {
+            $text = Get-Content $notes -Raw
+            if ($text -match "(?ms)^## $([regex]::Escape($v))\s*\r?\n(.*?)(?=^## |\z)") { $Matches[1].Trim() } }
+          if (-not $section) { $section = "Titan Monitor $v" }
+          $section | Set-Content -Encoding utf8 notes.md
+          gh release create "${{ github.ref_name }}" "dist/TitanMon-$v.zip" "dist/TitanMon-$v.zip.sha256" `
+            --repo "${{ github.repository }}" --title "Titan Monitor $v" --notes-file notes.md

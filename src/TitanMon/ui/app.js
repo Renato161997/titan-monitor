@@ -1,0 +1,595 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const host = window.chrome && window.chrome.webview;
+const send = (msg) => host && host.postMessage(JSON.stringify(msg));
+const REPO = "https://github.com/Renato161997/titan-monitor";
+
+const C = {
+  liquid: "#22c3e6", pump: "#a58bff", fans: "#2ee6c5",
+  cpu: "#6d8cff", gpu: "#4fd88a", ram: "#f07ab8",
+  ok: "#3ccf8e", warn: "#f0a43a", crit: "#f0524f",
+};
+
+const nf = (d) => new Intl.NumberFormat("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
+const NF = [0, 1, 2, 3].map(nf);
+const ok = (v) => v !== null && v !== undefined && !Number.isNaN(v);
+const fmt = (v, d = 0) => (ok(v) ? NF[d].format(v) : "–");
+const val = (v, unit, d = 0) => (ok(v) ? `${fmt(v, d)}<span class="unit">${unit}</span>` : "–");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const time = (t) => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+const state = {
+  page: "panoramica",
+  range: 900,
+  tick: null,
+  settings: null,
+  update: null,
+  repairing: false,
+  hist: { t: [], cpu: [], gpu: [], liquid: [], pump: [], fans: [], cpuLoad: [], gpuLoad: [], cpuPower: [], gpuPower: [], ram: [] },
+  seenAlerts: 0,
+};
+const HIST_KEYS = Object.keys(state.hist).filter((k) => k !== "t");
+const MAX_POINTS = 3600;
+
+/* ── Navigation ─────────────────────────────────── */
+const TITLES = { panoramica: "Panoramica", grafici: "Grafici", sensori: "Sensori", avvisi: "Avvisi", impostazioni: "Impostazioni" };
+
+function go(page) {
+  if (!TITLES[page]) return;
+  state.page = page;
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === page));
+  $("title").textContent = TITLES[page];
+  $("range").hidden = page !== "grafici";
+  $("searchBox").hidden = page !== "sensori";
+  if (page === "avvisi") { state.seenAlerts = (state.tick?.alerts || []).length; renderAlertCount(); }
+  render();
+  requestAnimationFrame(() => charts.resize());
+}
+
+$("nav").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) go(b.dataset.page);
+});
+$("range").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  state.range = +b.dataset.s;
+  $("range").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  charts.update(true);
+});
+$("search").addEventListener("input", () => renderSensors());
+$("howBtn").addEventListener("click", () => { $("howto").hidden = !$("howto").hidden; });
+$("repoLink").addEventListener("click", (e) => { e.preventDefault(); send({ type: "open", url: REPO }); });
+
+let toastTimer;
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+/* ── Messages from the app ──────────────────────── */
+function onMessage(msg) {
+  switch (msg.type) {
+    case "tick": onTick(msg); break;
+    case "history": loadHistory(msg); break;
+    case "settings":
+      state.settings = msg.settings;
+      renderSettings();
+      if (msg.saved) toast("Salvato");
+      break;
+    case "app":
+      state.update = msg.update;
+      state.repairing = !!msg.repairing;
+      renderApp();
+      break;
+    case "nav": go(msg.page); break;
+  }
+}
+if (host) host.addEventListener("message", (e) => onMessage(typeof e.data === "string" ? JSON.parse(e.data) : e.data));
+
+function loadHistory(h) {
+  state.hist.t = h.t.slice();
+  for (const k of HIST_KEYS) state.hist[k] = (h.series[k] || []).slice();
+  charts.update(true);
+  sparks.update();
+}
+
+function pushHistory(s) {
+  const h = state.hist;
+  if (h.t.length && s.t <= h.t[h.t.length - 1]) return;
+  const add = {
+    cpu: s.cpu.temp, gpu: s.gpu.temp, liquid: s.cooler.liquid, pump: s.cooler.pump, fans: s.cooler.fans,
+    cpuLoad: s.cpu.load, gpuLoad: s.gpu.load, cpuPower: s.cpu.power, gpuPower: s.gpu.power, ram: s.ram.load,
+  };
+  h.t.push(s.t);
+  for (const k of HIST_KEYS) h[k].push(ok(add[k]) ? add[k] : null);
+  if (h.t.length > MAX_POINTS) for (const k in h) h[k].shift();
+}
+
+function onTick(s) {
+  state.tick = s;
+  pushHistory(s);
+  render();
+}
+
+function render() {
+  const s = state.tick;
+  if (!s) return;
+  renderChrome(s);
+  if (state.page === "panoramica") renderOverview(s);
+  if (state.page === "grafici") { charts.update(); renderFans(s); }
+  if (state.page === "sensori") renderSensors();
+  if (state.page === "avvisi") renderAlerts(s);
+  if (state.page === "impostazioni") renderInfo(s);
+  renderAlertCount();
+}
+
+/* ── Sidebar, header, banner ────────────────────── */
+const HUB = {
+  ok: ["Collegato", "ok"],
+  notfound: ["Hub non collegato", "warn"],
+  locked: ["Hub in modalità iCUE", "warn"],
+  busy: ["Hub occupato", "warn"],
+  error: ["Hub non risponde", "crit"],
+};
+
+function renderChrome(s) {
+  const [label, cls] = HUB[s.hub.state] || HUB.notfound;
+  $("hubName").textContent = s.hub.name;
+  $("hubState").textContent = label;
+  $("hubDot").className = "dot " + cls;
+  const ram = ok(s.ram.total) ? `${fmt(Math.round(s.ram.total))} GB RAM` : "";
+  $("machine").textContent = [s.cpu.name, s.gpu.name, ram].filter(Boolean).join("  ·  ");
+  $("driverBanner").hidden = s.driver === "ok" || state.page === "impostazioni";
+  const busy = state.repairing;
+  for (const id of ["repair", "repair2"]) {
+    $(id).disabled = busy;
+    $(id).innerHTML = busy ? '<span class="spin"></span>&nbsp; Riparo…' : "Ripara";
+  }
+}
+
+function renderAlertCount() {
+  const n = Math.max(0, (state.tick?.alerts || []).length - state.seenAlerts);
+  $("alertCount").hidden = n === 0 || state.page === "avvisi";
+  $("alertCount").textContent = n;
+}
+
+/* ── Overview ───────────────────────────────────── */
+function level(v, warn, crit) {
+  if (!ok(v)) return "";
+  return v >= crit ? "crit" : v >= warn ? "warn" : "ok";
+}
+
+function renderOverview(s) {
+  const cfg = state.settings || { liquidMax: 45, pumpMin: 600, cpuMax: 95, gpuMax: 85 };
+  const hubOk = s.hub.state === "ok";
+
+  $("coolerName").textContent = s.hub.name;
+  const lq = level(s.cooler.liquid, cfg.liquidMax - 5, cfg.liquidMax);
+  const pumpLow = ok(s.cooler.pump) && s.cooler.pump < cfg.pumpMin;
+  const chip = $("coolerChip");
+  if (pumpLow) { chip.className = "chip crit"; chip.textContent = "Pompa lenta"; }
+  else if (hubOk) {
+    chip.className = "chip " + (lq === "crit" ? "crit" : lq === "warn" ? "warn" : "ok");
+    chip.textContent = lq === "crit" ? "Liquido caldo" : lq === "warn" ? "Liquido tiepido" : "Tutto regolare";
+  } else { chip.className = "chip warn"; chip.textContent = HUB[s.hub.state]?.[0] || "Hub non collegato"; }
+
+  $("liquid").innerHTML = ok(s.cooler.liquid) ? val(s.cooler.liquid, "°C", 1) : '<span class="na">Non disponibile</span>';
+  $("liquid").style.color = lq === "crit" ? C.crit : lq === "warn" ? C.warn : "";
+  $("liquidNote").hidden = hubOk;
+
+  $("pump").innerHTML = val(s.cooler.pump, "rpm");
+  $("pump").style.color = pumpLow ? C.crit : "";
+  $("pumpSrc").textContent = !ok(s.cooler.pump) ? "Nessuna lettura"
+    : s.hub.pumpSource === "hub" ? "Dal hub iCUE LINK" : `Dal connettore ${s.hub.pumpSource}`;
+  $("fansAvg").innerHTML = val(s.cooler.fans, "rpm");
+  const hubFans = s.fans.filter((f) => f.source === "iCUE LINK").length;
+  $("fansSrc").textContent = hubFans ? `Media di ${hubFans} ventole` : "Servono i dati del hub";
+
+  renderComponent($("cpuCard"), "CPU", s.cpu.name, s.cpu.temp, cfg.cpuMax, C.cpu, [
+    ["Carico", s.cpu.load, "%", 0, 100],
+    ["Frequenza", ok(s.cpu.clock) ? s.cpu.clock / 1000 : null, "GHz", 2, 5.5],
+    ["Potenza", s.cpu.power, "W", 1, 160],
+    ["Tensione core", s.cpu.voltage, "V", 3, null],
+  ]);
+  renderComponent($("gpuCard"), "GPU", s.gpu.name, s.gpu.temp, cfg.gpuMax, C.gpu, [
+    ["Carico", s.gpu.load, "%", 0, 100],
+    ["Frequenza", s.gpu.clock, "MHz", 0, 3000],
+    ["Potenza", s.gpu.power, "W", 0, 250],
+    ["Ventola", s.gpu.fan, "rpm", 0, 3500],
+  ]);
+
+  const r = s.ram;
+  $("ramUsed").innerHTML = ok(r.used) ? `${fmt(r.used, 1)}<span class="unit">GB</span>` : "–";
+  $("ramHint").textContent = ok(r.total) ? `di ${fmt(r.total, 0)} GB` : "";
+  $("ramBar").style.width = ok(r.load) ? r.load + "%" : "0";
+  $("ramFree").textContent = ok(r.total) && ok(r.used) ? `${fmt(r.total - r.used, 1)} GB liberi` : "";
+  $("ramLoad").textContent = ok(r.load) ? `${fmt(r.load)}%` : "";
+
+  $("diskHint").textContent = s.disks.length ? `${s.disks.length} ${s.disks.length === 1 ? "unità" : "unità"}` : "";
+  $("disks").innerHTML = s.disks.length ? s.disks.map((d) => `
+    <div class="disk">
+      <div class="n">${esc(d.name)}</div>
+      <div class="t" style="color:${ok(d.temp) && d.temp >= 60 ? C.warn : ""}">${val(d.temp, "°C")}</div>
+      <div class="u"><div class="bar"><i style="width:${ok(d.used) ? d.used : 0}%;background:var(--cpu)"></i></div>${ok(d.used) ? fmt(d.used) + "%" : "–"}</div>
+    </div>`).join("") : '<div class="empty">Nessun disco letto</div>';
+
+  sparks.update();
+}
+
+const GAUGE_SWEEP = 240;
+function arc(cx, cy, r, from, to) {
+  const p = (a) => [cx + r * Math.cos((a - 90) * Math.PI / 180), cy + r * Math.sin((a - 90) * Math.PI / 180)];
+  const [x1, y1] = p(from), [x2, y2] = p(to);
+  return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+function renderComponent(el, kind, name, temp, max, color, rows) {
+  if (!el.dataset.built) {
+    el.dataset.built = "1";
+    el.innerHTML = `
+      <div class="card-head"><h2>${kind}</h2><span class="hint" data-k="name"></span></div>
+      <div class="comp">
+        <div class="gauge">
+          <svg viewBox="0 0 168 150">
+            <path d="${arc(84, 84, 66, -GAUGE_SWEEP / 2, GAUGE_SWEEP / 2)}" stroke="#1f252d" stroke-width="12" fill="none" stroke-linecap="round"/>
+            <path data-k="arc" stroke-width="12" fill="none" stroke-linecap="round"/>
+          </svg>
+          <div class="read"><div class="v" data-k="temp"></div><div class="l">Temperatura</div></div>
+        </div>
+        <div class="rows">${rows.map((_, i) => `
+          <div class="row">
+            <div class="top-line"><span class="k" data-k="k${i}"></span><span class="val" data-k="v${i}"></span></div>
+            <div class="bar" data-k="b${i}"><i style="background:${color}"></i></div>
+          </div>`).join("")}
+        </div>
+      </div>`;
+  }
+  const q = (k) => el.querySelector(`[data-k="${k}"]`);
+  q("name").textContent = name || "";
+  const lv = level(temp, max - 10, max);
+  const tone = lv === "crit" ? C.crit : lv === "warn" ? C.warn : color;
+  q("temp").innerHTML = val(temp, "°C", 0);
+  const path = q("arc");
+  if (ok(temp)) {
+    const frac = clamp(temp / 100, 0.001, 1);
+    path.setAttribute("d", arc(84, 84, 66, -GAUGE_SWEEP / 2, -GAUGE_SWEEP / 2 + GAUGE_SWEEP * frac));
+    path.setAttribute("stroke", tone);
+  } else path.removeAttribute("d");
+  rows.forEach(([k, v, unit, d, scale], i) => {
+    q("k" + i).textContent = k;
+    q("v" + i).innerHTML = val(v, unit, d);
+    const bar = q("b" + i);
+    bar.hidden = !scale;
+    if (scale) bar.firstElementChild.style.width = ok(v) ? clamp(v / scale * 100, 0, 100) + "%" : "0";
+  });
+}
+
+/* ── Charts (uPlot) ─────────────────────────────── */
+const axis = (unit) => ({
+  stroke: "#6f7886", grid: { stroke: "#1b2027", width: 1 }, ticks: { show: false },
+  font: "11px Segoe UI", size: 46, values: (u, vals) => vals.map((v) => fmt(v) + unit),
+});
+const hhmm = (sec) => new Date(sec * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+const timeAxis = {
+  stroke: "#6f7886", grid: { show: false }, ticks: { show: false }, font: "11px Segoe UI", space: 90, size: 28,
+  values: (u, vals) => vals.map(hhmm),
+};
+
+function tooltip(u, el, series) {
+  let tip = el.querySelector(".tip");
+  if (!tip) { tip = document.createElement("div"); tip.className = "tip"; el.appendChild(tip); }
+  const i = u.cursor.idx;
+  if (i == null) { tip.hidden = true; return; }
+  const rows = series.filter((s, k) => u.series[k + 1].show && ok(u.data[k + 1][i]))
+    .map((s) => `<div><i style="background:${s.color}"></i>${s.label} <b>${fmt(u.data[series.indexOf(s) + 1][i], s.d)} ${s.unit}</b></div>`);
+  if (!rows.length) { tip.hidden = true; return; }
+  tip.hidden = false;
+  tip.innerHTML = `<div class="when">${time(u.data[0][i] * 1000)}</div>${rows.join("")}`;
+  const left = u.cursor.left + 60, w = tip.offsetWidth;
+  tip.style.left = (left + w + 20 > el.clientWidth ? left - w - 24 : left + 14) + "px";
+  tip.style.top = Math.max(0, u.cursor.top - 10) + "px";
+}
+
+function makeChart(id, legendId, series, unitAxis, yRange) {
+  const el = $(id);
+  const plot = new uPlot({
+    width: el.clientWidth || 600, height: el.clientHeight || 260,
+    padding: [10, 8, 0, 0],
+    cursor: { y: false, points: { size: 7 }, drag: { x: false, y: false } },
+    legend: { show: false },
+    scales: { x: { time: true }, y: { range: yRange } },
+    axes: [timeAxis, axis(unitAxis)],
+    series: [{}, ...series.map((s) => ({
+      label: s.label, stroke: s.color, width: 2, spanGaps: false,
+      fill: s.fill ? s.color + "14" : undefined, points: { show: false },
+    }))],
+    hooks: { setCursor: [(u) => tooltip(u, el, series)] },
+  }, [[], ...series.map(() => [])], el);
+  const lg = $(legendId);
+  lg.innerHTML = series.map((s, i) => `<button data-i="${i}"><i style="background:${s.color}"></i>${s.label} <b data-cur></b></button>`).join("");
+  lg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const k = +b.dataset.i + 1;
+    plot.setSeries(k, { show: !plot.series[k].show });
+    b.classList.toggle("off", !plot.series[k].show);
+  });
+  return { el, plot, series, lg };
+}
+
+const charts = {
+  list: null,
+  init() {
+    this.list = [
+      makeChart("chTemp", "lgTemp", [
+        { key: "liquid", label: "Liquido", color: C.liquid, unit: "°C", d: 1, fill: true },
+        { key: "cpu", label: "CPU", color: C.cpu, unit: "°C", d: 0 },
+        { key: "gpu", label: "GPU", color: C.gpu, unit: "°C", d: 0 },
+      ], "°", (u, lo, hi) => [Math.max(0, Math.floor((lo ?? 20) / 5) * 5 - 5), Math.ceil((hi ?? 60) / 5) * 5 + 5]),
+      makeChart("chRpm", "lgRpm", [
+        { key: "pump", label: "Pompa", color: C.pump, unit: "rpm", d: 0 },
+        { key: "fans", label: "Ventole", color: C.fans, unit: "rpm", d: 0 },
+      ], "", (u, lo, hi) => [0, Math.ceil(((hi ?? 1000) * 1.15) / 500) * 500]),
+      makeChart("chLoad", "lgLoad", [
+        { key: "cpuLoad", label: "Carico CPU", color: C.cpu, unit: "%", d: 0 },
+        { key: "gpuLoad", label: "Carico GPU", color: C.gpu, unit: "%", d: 0 },
+        { key: "ram", label: "RAM", color: C.ram, unit: "%", d: 0 },
+      ], "%", () => [0, 100]),
+    ];
+    new ResizeObserver(() => this.resize()).observe(document.querySelector(".scroll"));
+  },
+  window() {
+    const h = state.hist;
+    const from = h.t.length ? h.t[h.t.length - 1] - state.range * 1000 : 0;
+    let i = 0;
+    while (i < h.t.length && h.t[i] < from) i++;
+    return i;
+  },
+  update(force) {
+    if (!this.list || (state.page !== "grafici" && !force)) return;
+    const h = state.hist, start = this.window();
+    const xs = h.t.slice(start).map((t) => t / 1000);
+    for (const c of this.list) {
+      c.plot.setData([xs, ...c.series.map((s) => h[s.key].slice(start))]);
+      c.series.forEach((s, i) => {
+        const last = h[s.key][h[s.key].length - 1];
+        c.lg.children[i].querySelector("[data-cur]").textContent = ok(last) ? `${fmt(last, s.d)} ${s.unit}` : "–";
+      });
+    }
+  },
+  resize() {
+    if (!this.list) return;
+    for (const c of this.list) if (c.el.clientWidth) c.plot.setSize({ width: c.el.clientWidth, height: c.el.clientHeight });
+    sparks.resize();
+  },
+};
+
+const sparks = {
+  plot: null,
+  init() {
+    const el = $("coolerSpark");
+    this.el = el;
+    this.plot = new uPlot({
+      width: el.clientWidth || 400, height: el.clientHeight || 150,
+      padding: [6, 0, 0, 0],
+      cursor: { show: false }, legend: { show: false },
+      scales: {
+        x: { time: true },
+        y: { range: (u, lo, hi) => [Math.floor((lo ?? 0) - 2), Math.ceil((hi ?? 1) + 2)] },
+        r: { range: (u, lo, hi) => [(lo ?? 0) * 0.85, (hi ?? 1) * 1.15] },
+      },
+      axes: [{ show: false }, { show: false }, { show: false, scale: "r" }],
+      series: [{},
+        { stroke: C.liquid, width: 2, fill: C.liquid + "1f", points: { show: false }, paths: uPlot.paths.spline() },
+        { stroke: C.pump + "aa", width: 1.5, scale: "r", points: { show: false }, paths: uPlot.paths.spline() },
+      ],
+    }, [[], [], []], el);
+  },
+  update() {
+    if (!this.plot || state.page !== "panoramica") return;
+    const h = state.hist;
+    const from = h.t.length ? h.t[h.t.length - 1] - 900000 : 0;
+    let i = 0;
+    while (i < h.t.length && h.t[i] < from) i++;
+    const liquid = h.liquid.slice(i), hasLiquid = liquid.some(ok);
+    const main = hasLiquid ? liquid : h.cpu.slice(i);
+    if (this.hasLiquid !== hasLiquid) {
+      this.hasLiquid = hasLiquid;
+      this.plot.series[1].stroke = () => (hasLiquid ? C.liquid : C.cpu);
+      this.plot.series[1].fill = () => (hasLiquid ? C.liquid : C.cpu) + "1f";
+      $("sparkMain").innerHTML = `<i style="background:${hasLiquid ? C.liquid : C.cpu}"></i>${hasLiquid ? "Liquido" : "CPU"}`;
+    }
+    this.plot.setData([h.t.slice(i).map((t) => t / 1000), main, h.pump.slice(i)]);
+    const vals = main.filter(ok);
+    $("sparkRange").textContent = vals.length
+      ? `min ${fmt(Math.min(...vals), 1)} · max ${fmt(Math.max(...vals), 1)} °C negli ultimi 15 min` : "";
+  },
+  resize() {
+    if (this.plot && this.el.clientWidth) this.plot.setSize({ width: this.el.clientWidth, height: this.el.clientHeight });
+  },
+};
+
+function renderFans(s) {
+  const fans = s.fans.slice().sort((a, b) => (a.source > b.source ? -1 : 1));
+  $("fanList").innerHTML = `<div class="card-head"><h2>Ventole</h2><span class="hint">${fans.length}</span></div>` +
+    (fans.length ? fans.map((f) => `
+      <div class="fan"><div><div>${esc(f.name)}</div><div class="src">${esc(f.source)}</div></div>
+      <div class="r">${val(f.rpm, "rpm")}</div></div>`).join("") : '<div class="empty">Nessuna ventola letta</div>');
+}
+
+/* ── Sensors ────────────────────────────────────── */
+function renderSensors() {
+  const s = state.tick;
+  if (!s) return;
+  const q = $("search").value.trim().toLowerCase();
+  const groups = new Map();
+  const add = (g, l, v, u) => {
+    if (q && !(`${g} ${l}`.toLowerCase().includes(q))) return;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([l, v, u]);
+  };
+  add("Raffreddamento", "Liquido", s.cooler.liquid, "°C");
+  add("Raffreddamento", "Pompa", s.cooler.pump, "rpm");
+  add("Raffreddamento", "Ventole radiatore (media)", s.cooler.fans, "rpm");
+  for (const f of s.fans) add(f.source === "iCUE LINK" ? "Ventole iCUE LINK" : "Ventole " + f.source.toLowerCase(), f.name, f.rpm, "rpm");
+  for (const d of s.details) add(d.g, d.l, d.v, d.u);
+  const order = (g) => ["Raffreddamento", "CPU", "GPU", "Memoria", "Scheda madre"].indexOf(g) + 1 || (g.startsWith("Ventole") ? 6 : 7);
+  const html = [...groups].sort((a, b) => order(a[0]) - order(b[0])).map(([g, rows]) => `
+    <article class="card"><h2>${esc(g)}</h2>${rows.map(([l, v, u]) => {
+      const d = u === "°C" || u === "W" || u === "GB" ? 1 : u === "V" ? 3 : 0;
+      return `<div class="kv"><span>${esc(l)}</span><b>${ok(v) ? fmt(v, d) + " " + esc(u) : "–"}</b></div>`;
+    }).join("")}</article>`).join("");
+  $("sensorCols").innerHTML = html || `<div class="empty">Nessun sensore per «${esc(q)}»</div>`;
+}
+
+/* ── Alerts ─────────────────────────────────────── */
+const RULES = [
+  { key: "pumpMin", title: "Pompa lenta", desc: "Sotto questi giri", unit: "rpm", step: 50, min: 0, max: 5000, now: (s) => s.cooler.pump, d: 0 },
+  { key: "liquidMax", title: "Liquido caldo", desc: "Sopra questa temperatura", unit: "°C", step: 1, min: 25, max: 70, now: (s) => s.cooler.liquid, d: 1 },
+  { key: "cpuMax", title: "CPU calda", desc: "Sopra questa temperatura", unit: "°C", step: 1, min: 50, max: 110, now: (s) => s.cpu.temp, d: 0 },
+  { key: "gpuMax", title: "GPU calda", desc: "Sopra questa temperatura", unit: "°C", step: 1, min: 50, max: 100, now: (s) => s.gpu.temp, d: 0 },
+];
+
+function buildRules() {
+  $("rules").innerHTML = RULES.map((r) => `
+    <div class="rule" data-key="${r.key}">
+      <div><div class="t">${r.title}</div><div class="d">${r.desc}</div></div>
+      <div class="now" data-now>–</div>
+      <div class="step"><button data-d="-1">−</button><input inputmode="numeric" data-in><span class="u">${r.unit}</span><button data-d="1">+</button></div>
+    </div>`).join("");
+  $("rules").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-d]");
+    if (!b || !state.settings) return;
+    const row = b.closest(".rule"), r = RULES.find((x) => x.key === row.dataset.key);
+    saveSetting(r.key, clamp((state.settings[r.key] || 0) + r.step * +b.dataset.d, r.min, r.max));
+  });
+  $("rules").addEventListener("change", (e) => {
+    if (!e.target.matches("[data-in]")) return;
+    const row = e.target.closest(".rule"), r = RULES.find((x) => x.key === row.dataset.key);
+    const v = parseFloat(e.target.value.replace(",", "."));
+    if (ok(v)) saveSetting(r.key, clamp(v, r.min, r.max));
+  });
+}
+
+let saveTimer;
+function saveSetting(key, value) {
+  state.settings = { ...state.settings, [key]: value };
+  renderSettings();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => send({ type: "settings", ...state.settings }), 350);
+}
+
+function renderAlerts(s) {
+  for (const r of RULES) {
+    const row = $("rules").querySelector(`[data-key="${r.key}"]`);
+    row.querySelector("[data-now]").textContent = ok(r.now(s)) ? `ora ${fmt(r.now(s), r.d)} ${r.unit}` : "nessuna lettura";
+  }
+  const ev = s.alerts || [];
+  $("eventsHint").textContent = ev.length ? `${ev.length}` : "";
+  $("events").innerHTML = ev.length ? ev.map((a) => `
+    <div class="event"><time>${time(a.t)}</time>
+      <div><div class="t"><i class="dot ${a.sev === "critical" ? "crit" : "warn"}"></i>${esc(a.title)}</div>
+      <div class="m">${esc(a.msg)}</div></div></div>`).join("") : '<div class="empty">Nessun avviso da quando l\'app è aperta.</div>';
+}
+
+/* ── Settings ───────────────────────────────────── */
+function renderSettings() {
+  const c = state.settings;
+  if (!c) return;
+  for (const r of RULES) {
+    const input = $("rules").querySelector(`[data-key="${r.key}"] [data-in]`);
+    if (document.activeElement !== input) input.value = fmt(c[r.key], 0);
+  }
+  $("sound").checked = !!c.sound;
+  $("autoUpdate").checked = !!c.autoUpdate;
+  $("trayMetric").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === c.trayMetric));
+  renderPumpHeaders();
+}
+
+function renderPumpHeaders() {
+  const sel = $("pumpHeader"), c = state.settings, s = state.tick;
+  if (!c || document.activeElement === sel) return;
+  const board = (s?.fans || []).filter((f) => f.source !== "iCUE LINK");
+  const names = new Set(board.map((f) => f.name));
+  if (c.pumpHeader) names.add(c.pumpHeader);
+  const opts = [["", "Automatico"], ...[...names].map((n) => {
+    const f = board.find((x) => x.name === n);
+    return [n, f && ok(f.rpm) ? `${n} · ${fmt(f.rpm)} rpm` : n];
+  })];
+  const html = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
+  sel.value = c.pumpHeader || "";
+}
+
+$("sound").addEventListener("change", (e) => saveSetting("sound", e.target.checked));
+$("autoUpdate").addEventListener("change", (e) => saveSetting("autoUpdate", e.target.checked));
+$("pumpHeader").addEventListener("change", (e) => saveSetting("pumpHeader", e.target.value));
+$("trayMetric").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) saveSetting("trayMetric", b.dataset.v);
+});
+for (const id of ["repair", "repair2"]) $(id).addEventListener("click", () => send({ type: "driver", action: "repair" }));
+
+/* ── Updates and app info ───────────────────────── */
+const UPD = {
+  idle: ["", ""], checking: ["Controllo…", ""], uptodate: ["Aggiornata", "ok"], available: ["Disponibile", "warn"],
+  downloading: ["Download…", ""], ready: ["Pronta", "ok"], installing: ["Installazione…", ""], failed: ["Errore", "crit"],
+};
+
+function renderApp() {
+  const u = state.update;
+  if (!u) return;
+  $("version").textContent = "Versione " + u.current;
+  const [label, cls] = UPD[u.state] || UPD.idle;
+  $("updChip").textContent = label;
+  $("updChip").className = "chip " + cls;
+  $("updChip").hidden = !label;
+  $("updatePill").hidden = u.state !== "available";
+  const available = u.state === "available";
+  $("updTitle").textContent = available ? `Versione ${u.latest} disponibile` : `Versione ${u.current}`;
+  $("updDesc").textContent = u.state === "failed" ? u.error
+    : u.state === "uptodate" ? "È l'ultima versione."
+    : available ? `Installata: ${u.current}` : "";
+  const busy = ["checking", "downloading", "installing"].includes(u.state);
+  const btn = $("updAction");
+  btn.disabled = busy;
+  btn.className = available ? "btn primary" : "btn";
+  btn.innerHTML = busy ? '<span class="spin"></span>' : available ? "Installa" : "Controlla";
+  $("updNotes").hidden = !(available && u.notes);
+  $("updNotes").textContent = u.notes || "";
+  $("autoUpdate").checked = !!u.auto;
+}
+
+$("updAction").addEventListener("click", () => {
+  const available = state.update && state.update.state === "available";
+  send({ type: "update", action: available ? "install" : "check" });
+});
+$("updatePill").addEventListener("click", () => go("impostazioni"));
+
+function renderInfo(s) {
+  $("infoBoard").textContent = s.hub.board || "–";
+  $("infoFw").textContent = s.hub.firmware || "–";
+  const drv = { ok: ["Attivo", "ok"], notinstalled: ["Non installato", "crit"], stopped: ["Fermo", "warn"], unavailable: ["Non risponde", "crit"] }[s.driver] || ["–", ""];
+  $("drvChip").textContent = drv[0];
+  $("drvChip").className = "chip " + drv[1];
+  renderPumpHeaders();
+}
+
+/* ── Start ──────────────────────────────────────── */
+buildRules();
+charts.init();
+sparks.init();
+window.addEventListener("resize", () => charts.resize());
+send({ type: "ready" });
+if (!host && location.search.includes("demo")) {
+  const s = document.createElement("script");
+  s.src = "demo.js";
+  document.body.appendChild(s);
+}
