@@ -303,6 +303,7 @@ namespace TitanMon.Sensors
             if (r.State != HubState.Ok) return;
 
             var fanRpm = new List<double>();
+            var fanTemp = new List<double>();
             foreach (var d in r.Devices)
             {
                 bool hasRpm = r.Rpm.TryGetValue(d.Channel, out var rpm);
@@ -320,8 +321,10 @@ namespace TitanMon.Sensors
                     if (d.IsFan) fanRpm.Add(rpm);
                 }
                 if (hasTemp) s.Details.Add(new Reading(Hub, d.Name + L.T(" temperature", " temperatura"), temp, "°C"));
+                if (hasTemp && d.IsFan && temp > 5 && temp < 50) fanTemp.Add(temp);
             }
             if (fanRpm.Count > 0) s.FanAvgRpm = fanRpm.Average();
+            if (fanTemp.Count > 0) s.Ambient = fanTemp.Min();
         }
 
         public void Dispose()

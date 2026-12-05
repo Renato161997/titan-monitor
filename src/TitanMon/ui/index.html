@@ -23,6 +23,14 @@
       <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="1.8"/><circle cx="16" cy="12" r="1.8"/><circle cx="10" cy="17" r="1.8"/></svg>
       <span data-t="nav.sensors"></span>
     </button>
+    <button data-page="salute">
+      <svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M4.5 12.5h4l1.5-2.5 2.5 5 1.5-2.5h5.5"/></svg>
+      <span data-t="nav.health"></span>
+    </button>
+    <button data-page="sessioni">
+      <svg viewBox="0 0 24 24"><path d="M7 8.5h10a4.5 4.5 0 0 1 4.3 5.8l-1 3.3a2.3 2.3 0 0 1-4 .8L14.5 16h-5l-1.8 2.4a2.3 2.3 0 0 1-4-.8l-1-3.3A4.5 4.5 0 0 1 7 8.5z"/><path d="M8 11.3v3M6.5 12.8h3"/><circle cx="16" cy="12" r=".6"/><circle cx="17.5" cy="13.6" r=".6"/></svg>
+      <span data-t="nav.sessions"></span>
+    </button>
     <button data-page="avvisi">
       <svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5h4"/></svg>
       <span data-t="nav.alerts"></span> <span class="count" id="alertCount" hidden></span>
@@ -159,6 +167,14 @@
       <div class="cols" id="sensorCols"></div>
     </section>
 
+    <section class="page" id="salute">
+      <div class="grid" id="healthGrid"></div>
+    </section>
+
+    <section class="page" id="sessioni">
+      <div id="sessionList"></div>
+    </section>
+
     <section class="page" id="avvisi">
       <div class="grid">
         <article class="card s7">
@@ -208,6 +224,29 @@
           </div>
         </article>
         <article class="card s7">
+          <div class="card-head"><h2 data-t="set.notify"></h2></div>
+          <div class="set">
+            <div><div class="t" data-t="set.sessionNotify"></div><div class="d" data-t="set.sessionNotifyDesc"></div></div>
+            <label class="switch"><input type="checkbox" id="sessionNotify"><i></i></label>
+          </div>
+          <div class="set stack">
+            <div><div class="t" data-t="set.discord"></div><div class="d" data-t="set.discordDesc"></div></div>
+            <div class="fields">
+              <input id="discordUrl" class="field" spellcheck="false" placeholder="https://discord.com/api/webhooks/…">
+              <input id="discordUser" class="field small" spellcheck="false" inputmode="numeric" data-t-ph="set.discordUser">
+              <button class="btn" id="discordTest" data-t="set.test"></button>
+            </div>
+          </div>
+          <div class="set">
+            <div><div class="t" data-t="set.discordAlerts"></div></div>
+            <label class="switch"><input type="checkbox" id="discordAlerts"><i></i></label>
+          </div>
+          <div class="set">
+            <div><div class="t" data-t="set.discordSessions"></div></div>
+            <label class="switch"><input type="checkbox" id="discordSessions"><i></i></label>
+          </div>
+        </article>
+        <article class="card s5">
           <div class="card-head"><h2 data-t="set.driver"></h2><span class="chip" id="drvChip"></span></div>
           <div class="set">
             <div><div class="t">PawnIO</div><div class="d" data-t="set.driverDesc"></div></div>

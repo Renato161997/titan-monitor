@@ -25,6 +25,13 @@ namespace TitanMon
         readonly SensorService _sensors = new SensorService();
         readonly History _history = new History();
         readonly AlertEngine _alerts = new AlertEngine();
+        readonly Journal _journal = new Journal();
+        readonly HealthModel _health = new HealthModel();
+        readonly SessionTracker _sessions = new SessionTracker();
+        readonly List<MinuteRow> _pendingRows = new List<MinuteRow>();
+        HealthReport _report;
+        bool _healthLoaded, _sessionActive;
+        int _rowsSinceHealth;
         readonly Updater _updater;
         readonly NotifyIcon _tray = new NotifyIcon();
         readonly Control _ui = new Control();
@@ -63,6 +70,19 @@ namespace TitanMon
             }
 
             _alerts.Fired += OnAlert;
+            _journal.Row += OnMinute;
+            _sessions.Finished += OnSessionFinished;
+            Task.Run(() =>
+            {
+                Journal.Prune();
+                foreach (var row in Journal.Load(120)) _health.Feed(row);
+            }).ContinueWith(t => OnUi(() =>
+            {
+                _healthLoaded = true;
+                foreach (var row in _pendingRows) _health.Feed(row);
+                _pendingRows.Clear();
+                RecomputeHealth();
+            }));
             _sensors.PumpHeader = _settings.PumpHeader;
             _sensors.CoolerSeen = _settings.CoolerSeen;
             _sensors.Updated += snap => OnUi(() => OnSnapshot(snap));
@@ -101,6 +121,13 @@ namespace TitanMon
                 _settings.Save();
             }
             _alerts.Evaluate(s, _settings);
+            _journal.Add(s);
+            _sessions.Tick(s);
+            if (_sessions.Active != _sessionActive)
+            {
+                _sessionActive = _sessions.Active;
+                PostSessions();
+            }
             UpdateTray(s);
             _updater.Tick();
             if (!_healthy && (s.CpuLoad.HasValue || s.GpuTemp.HasValue))
@@ -165,9 +192,83 @@ namespace TitanMon
             return p;
         }
 
+        void OnMinute(MinuteRow row)
+        {
+            if (!_healthLoaded) { _pendingRows.Add(row); return; }
+            _health.Feed(row);
+            if (++_rowsSinceHealth >= 10) RecomputeHealth();
+        }
+
+        void RecomputeHealth()
+        {
+            _rowsSinceHealth = 0;
+            var start = _settings.BaselineStart;
+            Task.Run(() => _health.Compute(start)).ContinueWith(t =>
+            {
+                if (t.IsFaulted) return;
+                OnUi(() =>
+                {
+                    _report = t.Result;
+                    _window?.Post(Payload.Health(_report));
+                    CheckHealth(_report);
+                });
+            });
+        }
+
+        // One notice per week while the cooling stays worse than the reference.
+        void CheckHealth(HealthReport r)
+        {
+            if (r.Status != "warn" || DateTime.Now - _settings.LastHealthAlert < TimeSpan.FromDays(7)) return;
+            _settings.LastHealthAlert = DateTime.Now;
+            _settings.Save();
+            var lines = r.Metrics.Where(m => m.Status == "warn").Select(m => HealthText(m, r)).ToList();
+            _alerts.Add(Severity.Warning, L.T("Cooling is getting worse", "Il raffreddamento sta peggiorando"), string.Join(" ", lines));
+        }
+
+        static string HealthText(HealthMetric m, HealthReport r)
+        {
+            var load = r.TypicalPower.HasValue ? $"{r.TypicalPower:0} W" : "";
+            switch (m.Key)
+            {
+                case "radiator":
+                    return L.T($"The liquid is {m.Delta:0.0} °C warmer than at the start at the usual load ({load}): clean the radiator and check the fans.",
+                               $"Al carico abituale ({load}) il liquido è {m.Delta:0.0} °C più caldo che all'inizio: pulisci il radiatore e controlla le ventole.");
+                case "contact":
+                    return L.T($"The CPU runs {m.Delta:0.0} °C further above the liquid than at the start: thermal paste, mounting or pump flow.",
+                               $"La CPU sta {m.Delta:0.0} °C più sopra il liquido che all'inizio: pasta termica, montaggio o flusso della pompa.");
+                case "pump":
+                    return L.T($"The pump spins {-m.Delta:0}% slower than usual.", $"La pompa gira il {-m.Delta:0}% più lenta del solito.");
+                default:
+                    return L.T($"The CPU is {m.Delta:0.0} °C warmer than at the start at the usual load ({load}): clean the cooler and the case filters.",
+                               $"Al carico abituale ({load}) la CPU è {m.Delta:0.0} °C più calda che all'inizio: pulisci dissipatore e filtri del case.");
+            }
+        }
+
+        void OnSessionFinished(GameSession g, GameSession previous)
+        {
+            PostSessions();
+            var title = $"{g.Name} · {Duration(g.Minutes)}";
+            var parts = new List<string>();
+            if (g.CpuMax.HasValue) parts.Add($"CPU max {g.CpuMax:0} °C");
+            if (g.GpuMax.HasValue) parts.Add($"GPU max {g.GpuMax:0} °C");
+            if (g.LiquidMax.HasValue) parts.Add(L.T("Liquid", "Liquido") + $" max {g.LiquidMax:0.0} °C");
+            var text = string.Join(" · ", parts);
+            if (previous?.GpuMax != null && g.GpuMax.HasValue && Math.Abs(g.GpuMax.Value - previous.GpuMax.Value) >= 3)
+                text += L.T($" (GPU {g.GpuMax - previous.GpuMax:+0;-0} °C vs last time)", $" (GPU {g.GpuMax - previous.GpuMax:+0;-0} °C rispetto all'ultima volta)");
+            if (_settings.SessionNotify) _tray.ShowBalloonTip(8000, title, text, ToolTipIcon.Info);
+            if (_settings.DiscordSessions && Discord.ValidUrl(_settings.DiscordUrl))
+                _ = Discord.SendAsync(_settings, title, text, Discord.Info);
+        }
+
+        static string Duration(int minutes) => minutes >= 60 ? $"{minutes / 60} h {minutes % 60:00} min" : $"{minutes} min";
+
+        void PostSessions() => _window?.Post(_sessions.Export());
+
         void OnAlert(AlertEvent e)
         {
             _tray.ShowBalloonTip(10000, e.Title, e.Message, e.Severity == Severity.Critical ? ToolTipIcon.Error : ToolTipIcon.Warning);
+            if (_settings.DiscordAlerts && Discord.ValidUrl(_settings.DiscordUrl))
+                _ = Discord.SendAsync(_settings, e.Title, e.Message, e.Severity == Severity.Critical ? Discord.Critical : Discord.Warning);
             if (_settings.Sound) (e.Severity == Severity.Critical ? SystemSounds.Hand : SystemSounds.Exclamation).Play();
             if (e.Severity == Severity.Critical) ShowWindow();
         }
@@ -183,6 +284,8 @@ namespace TitanMon
                     _window.Post(_history.Export());
                     PushApp();
                     if (_last != null) _window.Post(Payload.Tick(_last, _alerts));
+                    if (_report != null) _window.Post(Payload.Health(_report));
+                    _window.Post(_sessions.Export());
                 };
                 _window.Message += OnWindowMessage;
                 _window.FormClosed += (s, e) => { _window = null; GC.Collect(); };
@@ -223,6 +326,18 @@ namespace TitanMon
                 case "report":
                     Report.Open(_last);
                     break;
+                case "health":
+                    if (Json.Str(msg, "action") == "reset")
+                    {
+                        _settings.BaselineStart = DateTime.Now;
+                        _settings.LastHealthAlert = DateTime.MinValue;
+                        _settings.Save();
+                        RecomputeHealth();
+                    }
+                    break;
+                case "discord":
+                    TestDiscord();
+                    break;
             }
         }
 
@@ -236,6 +351,13 @@ namespace TitanMon
             if (m.TryGetValue("autoUpdate", out var au) && au is bool a) _settings.AutoUpdate = a;
             var tray = Json.Str(m, "trayMetric"); if (tray != null) _settings.TrayMetric = tray == "cpu" ? "cpu" : "liquid";
             if (m.ContainsKey("pumpHeader")) _settings.PumpHeader = Json.Str(m, "pumpHeader") ?? "";
+            if (m.TryGetValue("sessionNotify", out var sn) && sn is bool snb) _settings.SessionNotify = snb;
+            if (m.TryGetValue("discordAlerts", out var da) && da is bool dab) _settings.DiscordAlerts = dab;
+            if (m.TryGetValue("discordSessions", out var ds) && ds is bool dsb) _settings.DiscordSessions = dsb;
+            var url = Json.Str(m, "discordUrl");
+            if (url != null && (url.Trim() == "" || Discord.ValidUrl(url))) _settings.DiscordUrl = url.Trim();
+            var user = Json.Str(m, "discordUser");
+            if (user != null && Discord.ValidUser(user)) _settings.DiscordUser = user.Trim();
             var lang = Json.Str(m, "language");
             if (lang != null && lang != _settings.Language)
             {
@@ -248,6 +370,16 @@ namespace TitanMon
             if (_last != null) UpdateTray(_last);
             _window?.Post(Payload.Settings(_settings, true));
             PushApp();
+        }
+
+        void TestDiscord()
+        {
+            Discord.SendAsync(_settings, L.T("Titan Monitor works", "Titan Monitor funziona"),
+                    L.T("Alerts from this PC will arrive here.", "Gli avvisi di questo PC arriveranno qui."), Discord.Info)
+                .ContinueWith(t => OnUi(() => _window?.Post(new Dictionary<string, object>
+                {
+                    ["type"] = "discord", ["error"] = t.Result,
+                })));
         }
 
         void RepairDriver()
@@ -267,6 +399,7 @@ namespace TitanMon
         {
             _tray.Visible = false;
             _showWait?.Unregister(null);
+            _sessions.Stop();
             if (_window != null && !_window.IsDisposed) _window.Dispose();
             _sensors.Dispose();
             _tray.Dispose();

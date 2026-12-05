@@ -114,7 +114,7 @@ h1 { margin: 0; font: 600 24px/1.2 var(--display); letter-spacing: -.2px; }
 .chip.warn { background: rgba(240, 164, 58, .12); color: #f5c27b; }
 .chip.crit { background: rgba(240, 82, 79, .13); color: #f8908e; }
 
-.btn { height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line-2); background: #1a1f26; color: var(--text); cursor: pointer; font-weight: 500; transition: background .15s, border-color .15s; }
+.btn { height: 34px; padding: 0 14px; white-space: nowrap; border-radius: 9px; border: 1px solid var(--line-2); background: #1a1f26; color: var(--text); cursor: pointer; font-weight: 500; transition: background .15s, border-color .15s; }
 .btn:hover { background: #20262f; border-color: #353c48; }
 .btn.primary { background: var(--liquid); border-color: transparent; color: #04212a; font-weight: 600; }
 .btn.primary:hover { background: #4fd3f0; }
@@ -269,3 +269,45 @@ select { height: 34px; padding: 0 30px 0 12px; border-radius: 9px; border: 1px s
 .notes { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: var(--card-2); color: var(--text-2); font-size: 12.5px; white-space: pre-wrap; max-height: 160px; overflow: auto; user-select: text; }
 .spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; vertical-align: -2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Notifications settings ──────────────── */
+.set.stack { flex-direction: column; align-items: stretch; gap: 12px; }
+.fields { display: flex; gap: 8px; }
+.field { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--card-2); outline: none; min-width: 0; user-select: text; }
+.field:focus { border-color: #3a4656; }
+.field.bad { border-color: var(--crit); }
+#discordUrl { flex: 1; }
+.field.small { width: 170px; flex: none; }
+
+/* ── Health ──────────────────────────────── */
+.health-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.health-head h2 { margin: 0; font: 600 18px/1.3 var(--display); }
+.health-head p { margin: 6px 0 0; color: var(--text-2); font-size: 13px; max-width: 760px; }
+.progress { height: 8px; margin-top: 18px; border-radius: 4px; background: #1c2129; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--liquid); border-radius: 4px; transition: width .6s; }
+.metric .card-head { margin-bottom: 10px; }
+.metric .d { color: var(--muted); font-size: 12.5px; min-height: 36px; }
+.metric .vals { display: flex; gap: 22px; margin-top: 14px; }
+.metric .vals .label { margin-bottom: 4px; }
+.metric .vals b { font: 600 22px/1 var(--display); font-feature-settings: "tnum"; }
+.metric .vals b .unit { font-size: 12px; }
+.metric .delta { margin-top: 12px; font-size: 13px; color: var(--text-2); }
+.metric .delta.warn { color: #f5c27b; }
+.metric .trend { position: relative; height: 54px; margin-top: 14px; }
+.metric .trend svg { width: 100%; height: 100%; overflow: visible; }
+.health-foot { display: flex; align-items: center; justify-content: space-between; gap: 20px; color: var(--muted); font-size: 12.5px; }
+
+/* ── Sessions ────────────────────────────── */
+.live { display: flex; align-items: center; gap: 10px; margin-bottom: var(--gap); padding: 12px 16px; border-radius: 12px; background: rgba(34, 195, 230, .08); border: 1px solid rgba(34, 195, 230, .25); font-size: 13px; }
+.live .dot { background: var(--liquid); box-shadow: 0 0 0 3px rgba(34, 195, 230, .2); }
+.sessions { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: var(--gap); }
+.session .card-head { align-items: flex-start; margin-bottom: 14px; }
+.session h2 { font-size: 15px; }
+.session .when { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.session .dur { font: 600 15px var(--display); font-feature-settings: "tnum"; white-space: nowrap; }
+.session .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.session .num { padding: 10px 12px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); }
+.session .num b { display: block; margin-top: 4px; font: 600 18px/1 var(--display); font-feature-settings: "tnum"; }
+.session .num b .unit { font-size: 11px; }
+.session .num small { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; font-feature-settings: "tnum"; }
+.session .cmp { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }

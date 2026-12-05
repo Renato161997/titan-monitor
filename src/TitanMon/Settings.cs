@@ -19,6 +19,14 @@ namespace TitanMon
         public bool CoolerSeen;
         public string LastVersion = "";
         public string Language = "auto";
+        public bool SessionNotify = true;
+        public string DiscordUrl = "";
+        public string DiscordUser = "";
+        public bool DiscordAlerts = true;
+        public bool DiscordSessions;
+        /// <summary>Start of the cooler health reference; moved to now after cleaning.</summary>
+        public DateTime BaselineStart = DateTime.Now;
+        public DateTime LastHealthAlert = DateTime.MinValue;
 
         static readonly string Dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TitanMon");
@@ -54,6 +62,14 @@ namespace TitanMon
                 if (kv.TryGetValue("TrayMetric", out var m)) s.TrayMetric = m == "cpu" ? "cpu" : "liquid";
                 if (kv.TryGetValue("PumpHeader", out var h)) s.PumpHeader = h;
                 if (kv.TryGetValue("Language", out var lg)) s.Language = LanguageOrAuto(lg);
+                s.SessionNotify = Bool(kv, "SessionNotify", s.SessionNotify);
+                if (kv.TryGetValue("DiscordUrl", out var du)) s.DiscordUrl = du;
+                if (kv.TryGetValue("DiscordUser", out var dn)) s.DiscordUser = dn;
+                s.DiscordAlerts = Bool(kv, "DiscordAlerts", s.DiscordAlerts);
+                s.DiscordSessions = Bool(kv, "DiscordSessions", s.DiscordSessions);
+                if (kv.TryGetValue("BaselineStart", out var bs) && DateTime.TryParse(bs, CultureInfo.InvariantCulture, DateTimeStyles.None, out var b)) s.BaselineStart = b;
+                else { s.BaselineStart = DateTime.Now; s.Save(); }
+                if (kv.TryGetValue("LastHealthAlert", out var ha) && DateTime.TryParse(ha, CultureInfo.InvariantCulture, DateTimeStyles.None, out var a)) s.LastHealthAlert = a;
                 if (kv.TryGetValue("SkipVersion", out var v)) s.SkipVersion = v;
                 // Missing in files written before 1.0.2: the app has just been updated.
                 s.LastVersion = kv.TryGetValue("LastVersion", out var lv) ? lv : "1.0.1";
@@ -82,6 +98,13 @@ namespace TitanMon
                     "CoolerSeen=" + (CoolerSeen ? "1" : "0"),
                     "LastVersion=" + LastVersion,
                     "Language=" + Language,
+                    "SessionNotify=" + (SessionNotify ? "1" : "0"),
+                    "DiscordUrl=" + DiscordUrl,
+                    "DiscordUser=" + DiscordUser,
+                    "DiscordAlerts=" + (DiscordAlerts ? "1" : "0"),
+                    "DiscordSessions=" + (DiscordSessions ? "1" : "0"),
+                    "BaselineStart=" + BaselineStart.ToString("s", c),
+                    "LastHealthAlert=" + LastHealthAlert.ToString("s", c),
                 });
             }
             catch { }
