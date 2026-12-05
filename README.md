@@ -15,6 +15,8 @@ and, with a Corsair iCUE LINK cooler, liquid temperature, pump and fans.</p>
 
 The interface is in English and Italian: by default it follows the Windows display language.
 
+What comes next is in the [roadmap](ROADMAP.md).
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit. .NET Framework 4.8 and the WebView2 runtime are already part of Windows.
