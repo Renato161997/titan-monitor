@@ -26,3 +26,10 @@ frequenza e potenza della CPU e per le ventole della scheda madre.
 Una release si pubblica da **Actions → release → Run workflow** con il numero di versione
 (o con un tag `vX.Y.Z`): compila, prova l'eseguibile, crea il tag e allega zip e SHA-256.
 Le app installate la trovano entro 6 ore. Le novità vanno in `CHANGELOG.md`.
+
+## Licenza
+
+Software proprietario, tutti i diritti riservati: il codice è visibile ma non può essere
+copiato, modificato o ridistribuito. Le release ufficiali si possono scaricare e usare
+gratuitamente per uso personale. Dettagli in [LICENSE](LICENSE); i componenti di terze parti
+hanno le proprie licenze ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
