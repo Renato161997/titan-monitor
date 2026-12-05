@@ -10,11 +10,10 @@ if ($LASTEXITCODE) { throw "build failed" }
 $stage = Join-Path $root "$Out\TitanMon-$Version"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
-Get-ChildItem $bin -File | Where-Object { $_.Extension -in '.exe', '.dll', '.config' } | Copy-Item -Destination $stage
+# WebView2Loader.dll sits next to the exe (x64 build), so runtimes\ and the WPF control are not needed.
+Get-ChildItem $bin -File | Where-Object { $_.Extension -in '.exe', '.dll', '.config' -and $_.Name -ne 'Microsoft.Web.WebView2.Wpf.dll' } |
+    Copy-Item -Destination $stage
 Copy-Item (Join-Path $bin 'ui') -Destination $stage -Recurse
-foreach ($arch in 'runtimes', 'x64') {
-    if (Test-Path (Join-Path $bin $arch)) { Copy-Item (Join-Path $bin $arch) -Destination $stage -Recurse }
-}
 Copy-Item (Join-Path $root 'installer\*') -Destination $stage
 
 $zip = Join-Path $root "$Out\TitanMon-$Version.zip"

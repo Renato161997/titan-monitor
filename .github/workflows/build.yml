@@ -5,7 +5,7 @@ on:
     tags-ignore: ['v*']
   pull_request:
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -36,6 +36,19 @@ jobs:
           pip install playwright > $null
           python tools/preview/render.py dist/preview
         continue-on-error: true
+      - name: Publish the preview to the ci-preview branch
+        if: github.event_name == 'push'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          if (-not (Test-Path dist/preview)) { exit 0 }
+          New-Item -ItemType Directory pv | Out-Null
+          Copy-Item dist/preview/*.png pv/
+          Set-Location pv
+          git init -q --object-format=sha256 -b ci-preview
+          git config user.name "ci"; git config user.email "actions@users.noreply.github.com"
+          git add -A; git commit -qm "preview $env:GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-preview
       - uses: actions/upload-artifact@v4
         with:
           name: TitanMon-ci

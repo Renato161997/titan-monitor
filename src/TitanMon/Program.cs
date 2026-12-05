@@ -73,6 +73,8 @@ namespace TitanMon
                         readings = s.Details.Count,
                         ui = File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui", "index.html")),
                         webview = typeof(Microsoft.Web.WebView2.Core.CoreWebView2Environment).Assembly.GetName().Version.ToString(),
+                        lhm = typeof(LibreHardwareMonitor.Hardware.Computer).Assembly.GetName().Version.ToString(),
+                        hidsharp = typeof(HidSharp.DeviceList).Assembly.GetName().Version.ToString(),
                     });
                     Console.WriteLine(report);
                     File.WriteAllText(Path.Combine(Path.GetTempPath(), "titanmon-selftest.json"), report);
