@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)] [string] $Source,
     [Parameter(Mandatory)] [string] $Target,
     [Parameter(Mandatory)] [string] $Version,
-    [int] $WaitPid = 0
+    [int] $WaitPid = 0,
+    [switch] $Open
 )
 $ErrorActionPreference = 'Stop'
 $staging  = Split-Path -Parent $Source
@@ -38,10 +39,14 @@ function Update-Icons($exe) {
     try { Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden -Wait } catch { }
 }
 
-function Start-App { Start-ScheduledTask -TaskName 'TitanMon' -ErrorAction SilentlyContinue }
+# With -Open the update was started from the window: bring it back, not just the tray icon.
+function Start-App {
+    $task = if ($Open) { 'TitanMon Apri' } else { 'TitanMon' }
+    Start-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+}
 
 try {
-    Log "update to $Version"
+    Log "update to $Version$(if ($Open) { ' (window)' })"
     if ($WaitPid) {
         $p = Get-Process -Id $WaitPid -ErrorAction SilentlyContinue
         if ($p -and -not $p.WaitForExit(20000)) { $p.Kill() }

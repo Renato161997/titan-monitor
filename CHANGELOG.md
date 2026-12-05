@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- After an update started from the window, the new version reopens the window instead of
+  starting in the tray only. A notification confirms every update.
+
 ## 1.0.1
 
 - Network: download and upload of the active adapter on the overview, a one-hour chart and every

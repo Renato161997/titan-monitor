@@ -39,6 +39,11 @@ namespace TitanMon
         {
             _ui.CreateControl();
             _updater = new Updater(_settings);
+            _updater.WindowOpen = () =>
+            {
+                try { return _window != null && !_window.IsDisposed && _window.Visible && _window.WindowState != FormWindowState.Minimized; }
+                catch { return false; }
+            };
             _updater.Changed += () => OnUi(PushApp);
             _updater.RestartRequested += () => OnUi(ExitThread);
 
@@ -53,6 +58,13 @@ namespace TitanMon
             _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
             SetIcon("…", Idle);
             _tray.Visible = true;
+            if (_settings.LastVersion != Updater.Current)
+            {
+                if (_settings.LastVersion != "")
+                    _tray.ShowBalloonTip(5000, "Titan Monitor aggiornato", $"Versione {Updater.Current} installata.", ToolTipIcon.Info);
+                _settings.LastVersion = Updater.Current;
+                _settings.Save();
+            }
 
             _alerts.Fired += OnAlert;
             _sensors.PumpHeader = _settings.PumpHeader;
