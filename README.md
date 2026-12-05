@@ -10,7 +10,13 @@ and, with a Corsair iCUE LINK cooler, liquid temperature, pump and fans.</p>
 - Network throughput for the active adapter, with a one-hour history.
 - Corsair iCUE LINK coolers (TITAN and other System Hub devices): liquid temperature, pump and
   fan speeds. Read-only: it never sends commands that change the pump or the fans.
-- Charts for the last hour, alerts for a slow pump or high temperatures, a live value in the tray.
+- **Cooling health:** at the same CPU load, compares how far the liquid rises above the room, how far
+  the CPU sits above the liquid and how fast the pump spins with the first days of use, and says
+  when the radiator needs cleaning or the paste or pump are ageing.
+- **Gaming sessions:** each game played full screen gets a summary (duration, peak and average
+  temperatures, power) compared with the last time you played it.
+- Charts for the last hour, alerts for a slow pump, a stopped fan or high temperatures, a live
+  value in the tray, and alerts on Discord if you want them.
 - Updates itself from GitHub releases and rolls back if a new version fails to start.
 
 The interface is in English and Italian: by default it follows the Windows display language.
