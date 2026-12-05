@@ -1,5 +1,8 @@
-# Titan Monitor - installazione. Si rilancia come amministratore (UAC).
+# Titan Monitor setup. Restarts itself as administrator (UAC).
 $ErrorActionPreference = 'Stop'
+# Messages in Italian on an Italian Windows, English otherwise.
+$it = $PSUICulture -like 'it*'
+function M($en, $itText) { if ($it) { $itText } else { $en } }
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
 $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -34,28 +37,28 @@ $version = (Get-Item (Join-Path $src 'TitanMon.exe')).VersionInfo.ProductVersion
 
 Write-Host "Titan Monitor $version" -ForegroundColor Cyan
 
-Write-Host "  chiudo l'app in esecuzione"
+Write-Host (M "  closing the running app" "  chiudo l'app in esecuzione")
 Get-Process TitanMon -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 600
 
-Write-Host "  copio i file in $dest"
+Write-Host (M "  copying files to $dest" "  copio i file in $dest")
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
-Copy-Item (Join-Path $src '*') -Destination $dest -Recurse -Force -Exclude 'Installa.cmd', 'install.ps1'
+Copy-Item (Join-Path $src '*') -Destination $dest -Recurse -Force -Exclude 'Install.cmd', 'Installa.cmd', 'install.ps1'
 Get-ChildItem $dest -File -Recurse | Unblock-File
 
-Write-Host "  driver PawnIO (temperatura CPU e ventole della scheda madre)"
+Write-Host (M "  PawnIO driver (CPU temperature and motherboard fans)" "  driver PawnIO (temperatura CPU e ventole della scheda madre)")
 $pawn = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
         Get-ItemProperty | Where-Object { $_.DisplayName -like 'PawnIO*' }
 if ($pawn) {
-    Write-Host "    presente ($($pawn.DisplayVersion))"
+    Write-Host ((M "    installed" "    presente") + " ($($pawn.DisplayVersion))")
     sc.exe start PawnIO 2>&1 | Out-Null
 } else {
     try { winget install --id namazso.PawnIO -e --silent --accept-source-agreements --accept-package-agreements | Out-Null }
-    catch { Write-Warning "Installa PawnIO a mano: winget install --id namazso.PawnIO -e" }
+    catch { Write-Warning ((M "Install PawnIO manually" "Installa PawnIO a mano") + ": winget install --id namazso.PawnIO -e") }
 }
 
-Write-Host "  avvio automatico"
+Write-Host (M "  start at sign-in" "  avvio automatico")
 $settings  = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel `
              -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
@@ -69,7 +72,7 @@ $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Titan Monitor.lnk'
 Remove-Item $lnk -ErrorAction SilentlyContinue
 $sh = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $sh.TargetPath = $exe; $sh.WorkingDirectory = $dest; $sh.IconLocation = "$exe,0"
-$sh.Description = 'Temperature, ventole e carico di CPU, GPU e dissipatore'
+$sh.Description = (M 'CPU, GPU, cooler and network monitor' 'Monitor di CPU, GPU, dissipatore e rete')
 $sh.Save()
 Update-Icons $exe
 
@@ -88,5 +91,5 @@ Set-ItemProperty $key -Name NoRepair -Value 1 -Type DWord
 
 Start-ScheduledTask -TaskName 'TitanMon Apri'
 Write-Host ""
-Write-Host "Fatto. Gli aggiornamenti arrivano da soli." -ForegroundColor Green
+Write-Host (M "Done. Updates install automatically." "Fatto. Gli aggiornamenti arrivano da soli.") -ForegroundColor Green
 Start-Sleep -Seconds 3

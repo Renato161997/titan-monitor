@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- English interface, with Italian: Settings → Language. Automatic follows the Windows display
+  language; alerts, tray menu and notifications follow the same choice. The installer uses the
+  Windows language.
+- The installer files are now `Install.cmd` and `Uninstall.cmd`.
+
 ## 1.0.2
 
 - After an update started from the window, the new version reopens the window instead of

@@ -11,7 +11,7 @@ const C = {
   ok: "#3ccf8e", warn: "#f0a43a", crit: "#f0524f",
 };
 
-const nf = (d) => new Intl.NumberFormat("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
+const nf = (d) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const NF = [0, 1, 2, 3].map(nf);
 const ok = (v) => v !== null && v !== undefined && !Number.isNaN(v);
 const fmt = (v, d = 0) => (ok(v) ? NF[d].format(v) : "–");
@@ -35,7 +35,7 @@ function bytes(v) {
   while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
   return `${fmt(v, i < 2 || v >= 100 ? 0 : 1)} ${units[i]}`;
 }
-const time = (t) => new Date(t).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const time = (t) => new Date(t).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 const state = {
   page: "panoramica",
@@ -51,7 +51,7 @@ const HIST_KEYS = Object.keys(state.hist).filter((k) => k !== "t");
 const MAX_POINTS = 3600;
 
 /* ── Navigation ─────────────────────────────────── */
-const TITLES = { panoramica: "Panoramica", grafici: "Grafici", sensori: "Sensori", avvisi: "Avvisi", impostazioni: "Impostazioni" };
+const TITLES = { panoramica: t("nav.overview"), grafici: t("nav.charts"), sensori: t("nav.sensors"), avvisi: t("nav.alerts"), impostazioni: t("nav.settings") };
 
 function go(page) {
   if (!TITLES[page]) return;
@@ -82,7 +82,7 @@ $("howBtn").addEventListener("click", () => { $("howto").hidden = !$("howto").hi
 $("repoLink").addEventListener("click", (e) => { e.preventDefault(); send({ type: "open", url: REPO }); });
 $("reportBtn").addEventListener("click", () => {
   send({ type: "report" });
-  toast("Dati del PC copiati: si apre GitHub");
+  toast(t("toast.report"));
 });
 
 let toastTimer;
@@ -100,9 +100,11 @@ function onMessage(msg) {
     case "tick": onTick(msg); break;
     case "history": loadHistory(msg); break;
     case "settings":
+      // The app resolves "auto" with the Windows language; reload when it differs from this page.
+      if (msg.lang && msg.lang !== LANG) { location.replace(`index.html?lang=${msg.lang}${location.search.includes("demo") ? "&demo" : ""}`); return; }
       state.settings = msg.settings;
       renderSettings();
-      if (msg.saved) toast("Salvato");
+      if (msg.saved) toast(t("toast.saved"));
       break;
     case "app":
       state.update = msg.update;
@@ -142,7 +144,7 @@ function onTick(s) {
 
 // A pump on a motherboard header with no Corsair hub ever seen: some other liquid cooler.
 const corsair = (s) => s.hub.state !== "notfound" || !!s.hub.seen;
-const coolerName = (s) => (corsair(s) ? s.hub.name : "Dissipatore a liquido");
+const coolerName = (s) => (corsair(s) ? s.hub.name : t("cooler.generic"));
 
 // The cooler section is for PCs with a Corsair hub (now or in the past) or a pump on the board.
 const hasCooler = (s) => s.hub.state !== "notfound" || ok(s.cooler.pump) || !!s.hub.seen;
@@ -156,7 +158,7 @@ function applyCooler(s) {
     const row = $("rules").querySelector(`[data-key="${key}"]`);
     if (row) row.hidden = !on;
   }
-  $("rulesHint").textContent = on ? "Avviso dopo 5 s (pompa) o 10 s" : "Avviso dopo 10 s";
+  $("rulesHint").textContent = on ? t("rules.hint") : t("rules.hint10");
   charts.showSeries("liquid", on);
   requestAnimationFrame(() => charts.resize());
 }
@@ -176,18 +178,18 @@ function render() {
 
 /* ── Sidebar, header, banner ────────────────────── */
 const HUB = {
-  ok: ["Collegato", "ok"],
-  notfound: ["Hub non collegato", "warn"],
-  locked: ["Hub in modalità iCUE", "warn"],
-  busy: ["Hub occupato", "warn"],
-  error: ["Hub non risponde", "crit"],
+  ok: [t("hub.ok"), "ok"],
+  notfound: [t("hub.notfound"), "warn"],
+  locked: [t("hub.locked"), "warn"],
+  busy: [t("hub.busy"), "warn"],
+  error: [t("hub.error"), "crit"],
 };
 
-const DRIVER = { ok: ["Sensori attivi", "ok"], notinstalled: ["Driver non installato", "warn"], stopped: ["Driver fermo", "warn"], unavailable: ["Driver non attivo", "warn"] };
+const DRIVER = { ok: [t("drv.ok"), "ok"], notinstalled: [t("drv.notinstalled"), "warn"], stopped: [t("drv.stopped"), "warn"], unavailable: [t("drv.unavailable"), "warn"] };
 
 function renderChrome(s) {
   const [label, cls] = state.cooler && corsair(s) ? HUB[s.hub.state] || HUB.notfound : DRIVER[s.driver] || DRIVER.ok;
-  $("hubName").textContent = state.cooler ? coolerName(s) : s.hub.board || "Questo PC";
+  $("hubName").textContent = state.cooler ? coolerName(s) : s.hub.board || t("side.thisPc");
   $("hubState").textContent = label;
   $("hubDot").className = "dot " + cls;
   const ram = ok(s.ram.total) ? `${fmt(Math.round(s.ram.total))} GB RAM` : "";
@@ -196,7 +198,7 @@ function renderChrome(s) {
   const busy = state.repairing;
   for (const id of ["repair", "repair2"]) {
     $(id).disabled = busy;
-    $(id).innerHTML = busy ? '<span class="spin"></span>&nbsp; Riparo…' : "Ripara";
+    $(id).innerHTML = busy ? `<span class="spin"></span>&nbsp; ${t("repairing")}` : t("repair");
   }
 }
 
@@ -220,54 +222,54 @@ function renderOverview(s) {
   const lq = level(s.cooler.liquid, cfg.liquidMax - 5, cfg.liquidMax);
   const pumpLow = ok(s.cooler.pump) && s.cooler.pump < cfg.pumpMin;
   const chip = $("coolerChip");
-  if (pumpLow) { chip.className = "chip crit"; chip.textContent = "Pompa lenta"; }
+  if (pumpLow) { chip.className = "chip crit"; chip.textContent = t("chip.pumpSlow"); }
   else if (hubOk) {
     chip.className = "chip " + (lq === "crit" ? "crit" : lq === "warn" ? "warn" : "ok");
-    chip.textContent = lq === "crit" ? "Liquido caldo" : lq === "warn" ? "Liquido tiepido" : "Tutto regolare";
-  } else if (corsair(s)) { chip.className = "chip warn"; chip.textContent = HUB[s.hub.state]?.[0] || "Hub non collegato"; }
-  else { chip.className = "chip ok"; chip.textContent = "Pompa dalla scheda madre"; }
+    chip.textContent = lq === "crit" ? t("chip.liquidHot") : lq === "warn" ? t("chip.liquidWarm") : t("chip.ok");
+  } else if (corsair(s)) { chip.className = "chip warn"; chip.textContent = (HUB[s.hub.state] || HUB.notfound)[0]; }
+  else { chip.className = "chip ok"; chip.textContent = t("chip.boardPump"); }
 
-  $("liquid").innerHTML = ok(s.cooler.liquid) ? val(s.cooler.liquid, "°C", 1) : '<span class="na">Non disponibile</span>';
+  $("liquid").innerHTML = ok(s.cooler.liquid) ? val(s.cooler.liquid, "°C", 1) : `<span class="na">${t("cooler.na")}</span>`;
   $("liquid").style.color = lq === "crit" ? C.crit : lq === "warn" ? C.warn : "";
   $("liquidNote").hidden = hubOk || !corsair(s);
 
   $("pump").innerHTML = val(s.cooler.pump, "rpm");
   $("pump").style.color = pumpLow ? C.crit : "";
-  $("pumpSrc").textContent = !ok(s.cooler.pump) ? "Nessuna lettura"
-    : s.hub.pumpSource === "hub" ? "Dal hub iCUE LINK" : `Dal connettore ${s.hub.pumpSource}`;
+  $("pumpSrc").textContent = !ok(s.cooler.pump) ? t("pump.none")
+    : s.hub.pumpSource === "hub" ? t("pump.hub") : t("pump.header", s.hub.pumpSource);
   $("fansAvg").innerHTML = val(s.cooler.fans, "rpm");
-  const hubFans = s.fans.filter((f) => f.source === "iCUE LINK").length;
-  $("fansSrc").textContent = hubFans ? `Media di ${hubFans} ventole` : corsair(s) ? "Servono i dati del hub" : "Non disponibile";
+  const hubFans = s.fans.filter((f) => f.source === "hub").length;
+  $("fansSrc").textContent = hubFans ? t("fans.avg", hubFans) : corsair(s) ? t("fans.needHub") : t("fans.na");
 
   renderComponent($("cpuCard"), "CPU", s.cpu.name, s.cpu.temp, cfg.cpuMax, C.cpu, [
-    ["Carico", s.cpu.load, "%", 0, 100],
-    ["Frequenza", ok(s.cpu.clock) ? s.cpu.clock / 1000 : null, "GHz", 2, 5.5],
-    ["Potenza", s.cpu.power, "W", 1, 160],
-    ["Tensione core", s.cpu.voltage, "V", 3, null],
+    [t("comp.load"), s.cpu.load, "%", 0, 100],
+    [t("comp.clock"), ok(s.cpu.clock) ? s.cpu.clock / 1000 : null, "GHz", 2, 5.5],
+    [t("comp.power"), s.cpu.power, "W", 1, 160],
+    [t("comp.voltage"), s.cpu.voltage, "V", 3, null],
   ]);
   renderComponent($("gpuCard"), "GPU", s.gpu.name, s.gpu.temp, cfg.gpuMax, C.gpu, [
-    ["Carico", s.gpu.load, "%", 0, 100],
-    ["Frequenza", s.gpu.clock, "MHz", 0, 3000],
-    ["Potenza", s.gpu.power, "W", 0, 250],
-    ["Ventola", s.gpu.fan, "rpm", 0, 3500],
+    [t("comp.load"), s.gpu.load, "%", 0, 100],
+    [t("comp.clock"), s.gpu.clock, "MHz", 0, 3000],
+    [t("comp.power"), s.gpu.power, "W", 0, 250],
+    [t("comp.fan"), s.gpu.fan, "rpm", 0, 3500],
   ]);
 
   const r = s.ram;
   $("ramUsed").innerHTML = ok(r.used) ? `${fmt(r.used, 1)}<span class="unit">GB</span>` : "–";
-  $("ramHint").textContent = ok(r.total) ? `di ${fmt(r.total, 0)} GB` : "";
+  $("ramHint").textContent = ok(r.total) ? t("mem.of", fmt(r.total, 0)) : "";
   $("ramBar").style.width = ok(r.load) ? r.load + "%" : "0";
-  $("ramFree").textContent = ok(r.total) && ok(r.used) ? `${fmt(r.total - r.used, 1)} GB liberi` : "";
+  $("ramFree").textContent = ok(r.total) && ok(r.used) ? t("mem.free", fmt(r.total - r.used, 1)) : "";
   $("ramLoad").textContent = ok(r.load) ? `${fmt(r.load)}%` : "";
 
   renderNet(s);
 
-  $("diskHint").textContent = s.disks.length ? `${s.disks.length} unità` : "";
+  $("diskHint").textContent = s.disks.length ? t("disks.count", s.disks.length) : "";
   $("disks").innerHTML = s.disks.length ? s.disks.map((d) => `
     <div class="disk">
       <div class="n">${esc(d.name)}</div>
       <div class="t" style="color:${ok(d.temp) && d.temp >= 60 ? C.warn : ""}">${val(d.temp, "°C")}</div>
       <div class="u"><div class="bar"><i style="width:${ok(d.used) ? d.used : 0}%;background:var(--cpu)"></i></div>${ok(d.used) ? fmt(d.used) + "%" : "–"}</div>
-    </div>`).join("") : '<div class="empty">Nessun disco letto</div>';
+    </div>`).join("") : `<div class="empty">${t("disks.none")}</div>`;
 
   sparks.update();
   netSpark.update();
@@ -277,8 +279,8 @@ function renderNet(s) {
   const n = s.net || {};
   $("netDown").innerHTML = bitsHtml(n.down);
   $("netUp").innerHTML = bitsHtml(n.up);
-  $("netHint").textContent = n.name ? [n.name, n.kind !== n.name && n.kind, ok(n.link) ? bitsText(n.link) : ""].filter(Boolean).join(" · ") : "Nessuna scheda di rete attiva";
-  $("netTotal").textContent = n.name ? `${bytes(n.rx)} ricevuti, ${bytes(n.tx)} inviati dall'avvio` : "";
+  $("netHint").textContent = n.name ? [n.name, n.kind && t("kind." + n.kind), ok(n.link) ? bitsText(n.link) : ""].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ") : t("net.none");
+  $("netTotal").textContent = n.name ? t("net.total", bytes(n.rx), bytes(n.tx)) : "";
 }
 
 const GAUGE_SWEEP = 240;
@@ -299,7 +301,7 @@ function renderComponent(el, kind, name, temp, max, color, rows) {
             <path d="${arc(84, 84, 66, -GAUGE_SWEEP / 2, GAUGE_SWEEP / 2)}" stroke="#1f252d" stroke-width="12" fill="none" stroke-linecap="round"/>
             <path data-k="arc" stroke-width="12" fill="none" stroke-linecap="round"/>
           </svg>
-          <div class="read"><div class="v" data-k="temp"></div><div class="l">Temperatura</div></div>
+          <div class="read"><div class="v" data-k="temp"></div><div class="l">${t("comp.temp")}</div></div>
         </div>
         <div class="rows">${rows.map((_, i) => `
           <div class="row">
@@ -336,7 +338,7 @@ const axis = (unit) => ({
   values: (u, vals) => vals.map((v) => (typeof unit === "function" ? unit(v) : fmt(v) + unit)),
 });
 const show = (s, v) => (s.format ? s.format(v) : `${fmt(v, s.d)} ${s.unit}`);
-const hhmm = (sec) => new Date(sec * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+const hhmm = (sec) => new Date(sec * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
 const timeAxis = {
   stroke: "#6f7886", grid: { show: false }, ticks: { show: false }, font: "11px Segoe UI", space: 90, size: 28,
   values: (u, vals) => vals.map(hhmm),
@@ -389,22 +391,22 @@ const charts = {
   init() {
     this.list = [
       makeChart("chTemp", "lgTemp", [
-        { key: "liquid", label: "Liquido", color: C.liquid, unit: "°C", d: 1, fill: true },
+        { key: "liquid", label: t("cooler.liquid"), color: C.liquid, unit: "°C", d: 1, fill: true },
         { key: "cpu", label: "CPU", color: C.cpu, unit: "°C", d: 0 },
         { key: "gpu", label: "GPU", color: C.gpu, unit: "°C", d: 0 },
       ], "°", (u, lo, hi) => [Math.max(0, Math.floor((lo ?? 20) / 5) * 5 - 5), Math.ceil((hi ?? 60) / 5) * 5 + 5]),
       makeChart("chRpm", "lgRpm", [
-        { key: "pump", label: "Pompa", color: C.pump, unit: "rpm", d: 0 },
-        { key: "fans", label: "Ventole", color: C.fans, unit: "rpm", d: 0 },
+        { key: "pump", label: t("cooler.pump"), color: C.pump, unit: "rpm", d: 0 },
+        { key: "fans", label: t("ch.fans"), color: C.fans, unit: "rpm", d: 0 },
       ], "", (u, lo, hi) => [0, Math.ceil(((hi ?? 1000) * 1.15) / 500) * 500]),
       makeChart("chLoad", "lgLoad", [
-        { key: "cpuLoad", label: "Carico CPU", color: C.cpu, unit: "%", d: 0 },
-        { key: "gpuLoad", label: "Carico GPU", color: C.gpu, unit: "%", d: 0 },
+        { key: "cpuLoad", label: t("ch.cpuLoad"), color: C.cpu, unit: "%", d: 0 },
+        { key: "gpuLoad", label: t("ch.gpuLoad"), color: C.gpu, unit: "%", d: 0 },
         { key: "ram", label: "RAM", color: C.ram, unit: "%", d: 0 },
       ], "%", () => [0, 100]),
       makeChart("chNet", "lgNet", [
-        { key: "netDown", label: "Download", color: C.down, format: bitsText, fill: true },
-        { key: "netUp", label: "Upload", color: C.up, format: bitsText },
+        { key: "netDown", label: t("net.down"), color: C.down, format: bitsText, fill: true },
+        { key: "netUp", label: t("net.up"), color: C.up, format: bitsText },
       ], bitsText, (u, lo, hi) => [0, Math.max(1e6, (hi ?? 0) * 1.15)]),
     ];
     new ResizeObserver(() => this.resize()).observe(document.querySelector(".scroll"));
@@ -520,14 +522,14 @@ const sparks = {
       this.plot.series[1].stroke = () => color;
       this.plot.series[1].fill = () => color + "1f";
       $("sparkMain").hidden = !kind;
-      $("sparkMain").innerHTML = `<i style="background:${color}"></i>${kind === "cpu" ? "CPU" : "Liquido"}`;
+      $("sparkMain").innerHTML = `<i style="background:${color}"></i>${kind === "cpu" ? "CPU" : t("cooler.liquid")}`;
     }
     const main = kind === "liquid" ? liquid : kind === "cpu" ? cpu : liquid;
     this.plot.setData([xs, main, pump]);
     const vals = main.filter(ok), pv = pump.filter(ok);
     $("sparkRange").textContent = vals.length
-      ? `min ${fmt(Math.min(...vals), 1)} · max ${fmt(Math.max(...vals), 1)} °C negli ultimi 15 min`
-      : pv.length ? `pompa ${fmt(Math.min(...pv))}–${fmt(Math.max(...pv))} rpm negli ultimi 15 min` : "";
+      ? t("spark.temp", fmt(Math.min(...vals), 1), fmt(Math.max(...vals), 1))
+      : pv.length ? t("spark.pump", fmt(Math.min(...pv)), fmt(Math.max(...pv))) : "";
   },
   resize() {
     if (this.plot && this.el.clientWidth) this.plot.setSize({ width: this.el.clientWidth, height: this.el.clientHeight });
@@ -535,11 +537,11 @@ const sparks = {
 };
 
 function renderFans(s) {
-  const fans = s.fans.slice().sort((a, b) => (a.source > b.source ? -1 : 1));
-  $("fanList").innerHTML = `<div class="card-head"><h2>Ventole</h2><span class="hint">${fans.length}</span></div>` +
+  const fans = s.fans.slice().sort((a, b) => (a.source === b.source ? 0 : a.source === "hub" ? -1 : 1));
+  $("fanList").innerHTML = `<div class="card-head"><h2>${t("fans.title")}</h2><span class="hint">${fans.length}</span></div>` +
     (fans.length ? fans.map((f) => `
-      <div class="fan"><div><div>${esc(f.name)}</div><div class="src">${esc(f.source)}</div></div>
-      <div class="r">${val(f.rpm, "rpm")}</div></div>`).join("") : '<div class="empty">Nessuna ventola letta</div>');
+      <div class="fan"><div><div>${esc(f.name)}</div><div class="src">${t("src." + f.source)}</div></div>
+      <div class="r">${val(f.rpm, "rpm")}</div></div>`).join("") : `<div class="empty">${t("fans.none")}</div>`);
 }
 
 /* ── Sensors ────────────────────────────────────── */
@@ -547,36 +549,39 @@ function renderSensors() {
   const s = state.tick;
   if (!s) return;
   const q = $("search").value.trim().toLowerCase();
+  // Group keys from the app: cpu, gpu, mem, board, hub, error, disk:<name>, net:<name>.
   const groups = new Map();
-  const add = (g, l, v, u) => {
-    if (q && !(`${g} ${l}`.toLowerCase().includes(q))) return;
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push([l, v, u]);
+  const add = (key, l, v, u) => {
+    const [kind, name] = key.split(/:(.*)/s);
+    const title = name !== undefined ? t("grp." + kind, name) : t("grp." + kind);
+    if (q && !(`${title} ${l}`.toLowerCase().includes(q))) return;
+    if (!groups.has(key)) groups.set(key, { kind, title, rows: [] });
+    groups.get(key).rows.push([l, v, u]);
   };
   if (state.cooler) {
-    add("Raffreddamento", "Liquido", s.cooler.liquid, "°C");
-    add("Raffreddamento", "Pompa", s.cooler.pump, "rpm");
-    add("Raffreddamento", "Ventole radiatore (media)", s.cooler.fans, "rpm");
+    add("cooling", t("cooler.liquid"), s.cooler.liquid, "°C");
+    add("cooling", t("cooler.pump"), s.cooler.pump, "rpm");
+    add("cooling", t("sens.fansAvg"), s.cooler.fans, "rpm");
   }
-  for (const f of s.fans) add(f.source === "iCUE LINK" ? "Ventole iCUE LINK" : "Ventole " + f.source.toLowerCase(), f.name, f.rpm, "rpm");
+  for (const f of s.fans) add(f.source === "hub" ? "fansHub" : "fansBoard", f.name, f.rpm, "rpm");
   for (const d of s.details) add(d.g, d.l, d.v, d.u);
-  const order = (g) => ["Raffreddamento", "CPU", "GPU", "Memoria", "Scheda madre"].indexOf(g) + 1 ||
-    (g.startsWith("Ventole") ? 6 : g.startsWith("Rete") ? 7 : 8);
-  const html = [...groups].sort((a, b) => order(a[0]) - order(b[0])).map(([g, rows]) => `
+  const ORDER = ["cooling", "cpu", "gpu", "mem", "board", "fansBoard", "hub", "fansHub", "net", "disk", "error"];
+  const order = (g) => { const i = ORDER.indexOf(g.kind); return i < 0 ? ORDER.length : i; };
+  const html = [...groups.values()].sort((a, b) => order(a) - order(b)).map(({ title: g, rows }) => `
     <article class="card"><h2>${esc(g)}</h2>${rows.map(([l, v, u]) => {
       const d = u === "°C" || u === "W" || u === "GB" ? 1 : u === "V" ? 3 : 0;
       const text = u === "Mb/s" ? bitsText(ok(v) ? v * 1e6 : null) : ok(v) ? fmt(v, d) + " " + esc(u) : "–";
       return `<div class="kv"><span>${esc(l)}</span><b>${text}</b></div>`;
     }).join("")}</article>`).join("");
-  $("sensorCols").innerHTML = html || `<div class="empty">Nessun sensore per «${esc(q)}»</div>`;
+  $("sensorCols").innerHTML = html || `<div class="empty">${esc(t("sens.none", q))}</div>`;
 }
 
 /* ── Alerts ─────────────────────────────────────── */
 const RULES = [
-  { key: "pumpMin", title: "Pompa lenta", desc: "Sotto questi giri", unit: "rpm", step: 50, min: 0, max: 5000, now: (s) => s.cooler.pump, d: 0 },
-  { key: "liquidMax", title: "Liquido caldo", desc: "Sopra questa temperatura", unit: "°C", step: 1, min: 25, max: 70, now: (s) => s.cooler.liquid, d: 1 },
-  { key: "cpuMax", title: "CPU calda", desc: "Sopra questa temperatura", unit: "°C", step: 1, min: 50, max: 110, now: (s) => s.cpu.temp, d: 0 },
-  { key: "gpuMax", title: "GPU calda", desc: "Sopra questa temperatura", unit: "°C", step: 1, min: 50, max: 100, now: (s) => s.gpu.temp, d: 0 },
+  { key: "pumpMin", title: t("rule.pump"), desc: t("rule.pumpDesc"), unit: "rpm", step: 50, min: 0, max: 5000, now: (s) => s.cooler.pump, d: 0 },
+  { key: "liquidMax", title: t("rule.liquid"), desc: t("rule.above"), unit: "°C", step: 1, min: 25, max: 70, now: (s) => s.cooler.liquid, d: 1 },
+  { key: "cpuMax", title: t("rule.cpu"), desc: t("rule.above"), unit: "°C", step: 1, min: 50, max: 110, now: (s) => s.cpu.temp, d: 0 },
+  { key: "gpuMax", title: t("rule.gpu"), desc: t("rule.above"), unit: "°C", step: 1, min: 50, max: 100, now: (s) => s.gpu.temp, d: 0 },
 ];
 
 function buildRules() {
@@ -611,14 +616,14 @@ function saveSetting(key, value) {
 function renderAlerts(s) {
   for (const r of RULES) {
     const row = $("rules").querySelector(`[data-key="${r.key}"]`);
-    row.querySelector("[data-now]").textContent = ok(r.now(s)) ? `ora ${fmt(r.now(s), r.d)} ${r.unit}` : "nessuna lettura";
+    row.querySelector("[data-now]").textContent = ok(r.now(s)) ? t("rule.now", `${fmt(r.now(s), r.d)} ${r.unit}`) : t("rule.noReading");
   }
   const ev = s.alerts || [];
   $("eventsHint").textContent = ev.length ? `${ev.length}` : "";
   $("events").innerHTML = ev.length ? ev.map((a) => `
     <div class="event"><time>${time(a.t)}</time>
       <div><div class="t"><i class="dot ${a.sev === "critical" ? "crit" : "warn"}"></i>${esc(a.title)}</div>
-      <div class="m">${esc(a.msg)}</div></div></div>`).join("") : '<div class="empty">Nessun avviso da quando l\'app è aperta.</div>';
+      <div class="m">${esc(a.msg)}</div></div></div>`).join("") : `<div class="empty">${t("events.none")}</div>`;
 }
 
 /* ── Settings ───────────────────────────────────── */
@@ -630,6 +635,7 @@ function renderSettings() {
     if (document.activeElement !== input) input.value = fmt(c[r.key], 0);
   }
   $("sound").checked = !!c.sound;
+  $("language").value = c.language || "auto";
   $("autoUpdate").checked = !!c.autoUpdate;
   $("trayMetric").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === c.trayMetric));
   renderPumpHeaders();
@@ -641,7 +647,7 @@ function renderPumpHeaders() {
   const board = (s?.fans || []).filter((f) => f.source !== "iCUE LINK");
   const names = new Set(board.map((f) => f.name));
   if (c.pumpHeader) names.add(c.pumpHeader);
-  const opts = [["", "Automatico"], ...[...names].map((n) => {
+  const opts = [["", t("set.auto")], ...[...names].map((n) => {
     const f = board.find((x) => x.name === n);
     return [n, f && ok(f.rpm) ? `${n} · ${fmt(f.rpm)} rpm` : n];
   })];
@@ -651,6 +657,7 @@ function renderPumpHeaders() {
 }
 
 $("sound").addEventListener("change", (e) => saveSetting("sound", e.target.checked));
+$("language").addEventListener("change", (e) => saveSetting("language", e.target.value));
 $("autoUpdate").addEventListener("change", (e) => saveSetting("autoUpdate", e.target.checked));
 $("pumpHeader").addEventListener("change", (e) => saveSetting("pumpHeader", e.target.value));
 $("trayMetric").addEventListener("click", (e) => {
@@ -661,29 +668,29 @@ for (const id of ["repair", "repair2"]) $(id).addEventListener("click", () => se
 
 /* ── Updates and app info ───────────────────────── */
 const UPD = {
-  idle: ["", ""], checking: ["Controllo…", ""], uptodate: ["Aggiornata", "ok"], available: ["Disponibile", "warn"],
-  downloading: ["Download…", ""], ready: ["Pronta", "ok"], installing: ["Installazione…", ""], failed: ["Errore", "crit"],
+  idle: ["", ""], checking: [t("upd.checking"), ""], uptodate: [t("upd.uptodate"), "ok"], available: [t("upd.available"), "warn"],
+  downloading: [t("upd.downloading"), ""], ready: [t("upd.ready"), "ok"], installing: [t("upd.installing"), ""], failed: [t("upd.failed"), "crit"],
 };
 
 function renderApp() {
   const u = state.update;
   if (!u) return;
-  $("version").textContent = "Versione " + u.current;
+  $("version").textContent = t("side.version", u.current);
   const [label, cls] = UPD[u.state] || UPD.idle;
   $("updChip").textContent = label;
   $("updChip").className = "chip " + cls;
   $("updChip").hidden = !label;
   $("updatePill").hidden = u.state !== "available";
   const available = u.state === "available";
-  $("updTitle").textContent = available ? `Versione ${u.latest} disponibile` : `Versione ${u.current}`;
+  $("updTitle").textContent = available ? t("upd.newVersion", u.latest) : t("upd.version", u.current);
   $("updDesc").textContent = u.state === "failed" ? u.error
-    : u.state === "uptodate" ? "È l'ultima versione."
-    : available ? `Installata: ${u.current}` : "";
+    : u.state === "uptodate" ? t("upd.latest")
+    : available ? t("upd.installed", u.current) : "";
   const busy = ["checking", "downloading", "installing"].includes(u.state);
   const btn = $("updAction");
   btn.disabled = busy;
   btn.className = available ? "btn primary" : "btn";
-  btn.innerHTML = busy ? '<span class="spin"></span>' : available ? "Installa" : "Controlla";
+  btn.innerHTML = busy ? '<span class="spin"></span>' : available ? t("set.install") : t("set.check");
   $("updNotes").hidden = !(available && u.notes);
   $("updNotes").textContent = u.notes || "";
   $("autoUpdate").checked = !!u.auto;
@@ -698,13 +705,15 @@ $("updatePill").addEventListener("click", () => go("impostazioni"));
 function renderInfo(s) {
   $("infoBoard").textContent = s.hub.board || "–";
   $("infoFw").textContent = s.hub.firmware || "–";
-  const drv = { ok: ["Attivo", "ok"], notinstalled: ["Non installato", "crit"], stopped: ["Fermo", "warn"], unavailable: ["Non risponde", "crit"] }[s.driver] || ["–", ""];
+  const drv = { ok: [t("drvChip.ok"), "ok"], notinstalled: [t("drvChip.notinstalled"), "crit"], stopped: [t("drvChip.stopped"), "warn"], unavailable: [t("drvChip.unavailable"), "crit"] }[s.driver] || ["–", ""];
   $("drvChip").textContent = drv[0];
   $("drvChip").className = "chip " + drv[1];
   renderPumpHeaders();
 }
 
 /* ── Start ──────────────────────────────────────── */
+translatePage();
+$("title").textContent = TITLES[state.page];
 buildRules();
 charts.init();
 sparks.init();

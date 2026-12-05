@@ -77,7 +77,7 @@ namespace TitanMon
                 await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
                 core.NewWindowRequested += (s, e) => { e.Handled = true; OpenExternal(e.Uri); };
                 core.WebMessageReceived += OnMessage;
-                core.Navigate($"https://{Host}/index.html");
+                core.Navigate($"https://{Host}/index.html?lang={L.Code}");
             }
             catch (Exception ex)
             {
@@ -88,8 +88,9 @@ namespace TitanMon
                     ForeColor = Color.Gainsboro,
                     TextAlign = ContentAlignment.MiddleCenter,
                     Font = new Font("Segoe UI", 11f),
-                    Text = "WebView2 non disponibile: " + ex.Message +
-                           "\n\nInstalla «Microsoft Edge WebView2 Runtime» e riapri Titan Monitor.",
+                    Text = L.T("WebView2 is not available: ", "WebView2 non disponibile: ") + ex.Message + "\n\n" +
+                           L.T("Install the Microsoft Edge WebView2 Runtime and open Titan Monitor again.",
+                               "Installa «Microsoft Edge WebView2 Runtime» e riapri Titan Monitor."),
                 });
             }
         }

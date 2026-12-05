@@ -82,22 +82,22 @@ namespace TitanMon.Sensors
                 }
                 catch (HubError e) when (e.Code == ErrIncorrectMode)
                 {
-                    Set(HubState.Locked, "Il hub risponde solo in modalità software (iCUE).", 120);
+                    Set(HubState.Locked, L.T("The hub only answers in software mode (iCUE).", "Il hub risponde solo in modalità software (iCUE)."), 120);
                     Close();
                 }
                 catch (HubError e)
                 {
-                    Set(HubState.Error, "Il hub ha risposto con " + e.Message + ".", 20);
+                    Set(HubState.Error, L.T("The hub answered with ", "Il hub ha risposto con ") + e.Message + ".", 20);
                     Close();
                 }
                 catch (UnauthorizedAccessException)
                 {
-                    Set(HubState.Busy, "Il hub è usato da un altro programma (iCUE, SignalRGB, FanControl).", 30);
+                    Set(HubState.Busy, L.T("Another program is using the hub (iCUE, SignalRGB, FanControl).", "Il hub è usato da un altro programma (iCUE, SignalRGB, FanControl)."), 30);
                     Close();
                 }
                 catch (Exception e) when (e is TimeoutException || e is IOException || e is ObjectDisposedException)
                 {
-                    Set(HubState.Error, "Il hub non risponde.", 10);
+                    Set(HubState.Error, L.T("The hub does not respond.", "Il hub non risponde."), 10);
                     Close();
                 }
             }
@@ -120,10 +120,10 @@ namespace TitanMon.Sensors
             try
             {
                 if (DeviceList.Local.GetHidDevices(VendorId).Any(d => d.ProductID == LightingNodeCore))
-                    return "Windows vede solo il Lighting Node CORE, non il System Hub.";
+                    return L.T("Windows sees only the Lighting Node CORE, not the System Hub.", "Windows vede solo il Lighting Node CORE, non il System Hub.");
             }
             catch { }
-            return "Il System Hub non è collegato alla USB.";
+            return L.T("The System Hub is not connected over USB.", "Il System Hub non è collegato alla USB.");
         }
 
         bool EnsureOpen()

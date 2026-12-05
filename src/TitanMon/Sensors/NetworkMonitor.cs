@@ -118,18 +118,18 @@ namespace TitanMon.Sensors
 
         static string Kind(NetworkInterface n)
         {
-            if (IsVirtual(n)) return "Virtuale";
+            if (IsVirtual(n)) return "virtual";
             switch (n.NetworkInterfaceType)
             {
-                case NetworkInterfaceType.Wireless80211: return "Wi-Fi";
+                case NetworkInterfaceType.Wireless80211: return "wifi";
                 case NetworkInterfaceType.Ethernet:
                 case NetworkInterfaceType.GigabitEthernet:
                 case NetworkInterfaceType.FastEthernetT:
                 case NetworkInterfaceType.FastEthernetFx:
-                case NetworkInterfaceType.Ethernet3Megabit: return "Ethernet";
+                case NetworkInterfaceType.Ethernet3Megabit: return "ethernet";
                 case NetworkInterfaceType.Wwanpp:
-                case NetworkInterfaceType.Wwanpp2: return "Cellulare";
-                default: return "Rete";
+                case NetworkInterfaceType.Wwanpp2: return "cellular";
+                default: return "other";
             }
         }
     }

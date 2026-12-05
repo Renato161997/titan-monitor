@@ -9,7 +9,7 @@ Titan Monitor ships with the following components, each under its own licence.
 | Microsoft.Web.WebView2 | Microsoft WebView2 SDK licence | https://www.nuget.org/packages/Microsoft.Web.WebView2 |
 | uPlot | MIT | https://github.com/leeoniya/uPlot |
 
-The PawnIO driver is not included: `Installa.cmd` installs it from its official
+The PawnIO driver is not included: `Install.cmd` installs it from its official
 source (https://pawnio.eu) under its own licence.
 
 The LibreHardwareMonitorLib source code is available at the link above, as the
