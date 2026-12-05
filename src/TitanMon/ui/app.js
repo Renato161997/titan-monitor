@@ -108,6 +108,12 @@ function onMessage(msg) {
     case "history": loadHistory(msg); break;
     case "settings":
       // The app resolves "auto" with the Windows language; reload when it differs from this page.
+      // The Linux service has no health, sessions, alert engine or settings yet.
+      if (msg.features) {
+        const pages = { health: "salute", sessions: "sessioni", alerts: "avvisi", settings: "impostazioni" };
+        for (const [f, page] of Object.entries(pages))
+          document.querySelector(`nav button[data-page="${page}"]`).hidden = msg.features[f] === false;
+      }
       if (!REMOTE && msg.lang && msg.lang !== LANG) { location.replace(`index.html?lang=${msg.lang}${location.search.includes("demo") ? "&demo" : ""}`); return; }
       state.settings = msg.settings;
       renderSettings();

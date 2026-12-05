@@ -52,6 +52,21 @@ The executable is not code-signed, so SmartScreen may show "Windows protected yo
 The app starts at sign-in in the notification area and keeps itself up to date.
 Uninstall it from **Installed apps** or with `Uninstall.cmd`.
 
+## Linux (preview)
+
+A separate service for Linux reads the same sensors (hwmon, RAPL power, AMD and NVIDIA GPUs, network
+and the iCUE LINK hub) and serves the same interface to your browser. It covers the overview, charts
+and sensors for now; cooling health, sessions and alerts are Windows-only.
+
+```sh
+tar xzf titan-monitor-x.y.z-linux-x86_64.tar.gz
+cd titan-monitor-x.y.z-linux-x86_64
+sudo ./install.sh            # systemd service, then open http://127.0.0.1:8765/
+```
+
+It is a single static binary for any x86-64 distribution with systemd. To open it from your phone,
+set `listen = 0.0.0.0:8765` and a `code` in `/etc/titan-monitor.conf`, then restart the service.
+
 ## Problems
 
 Use **Report a problem** in the app's settings or tray menu: it opens a

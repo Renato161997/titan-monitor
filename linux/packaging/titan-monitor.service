@@ -1,0 +1,36 @@
+[Unit]
+Description=Titan Monitor (read-only hardware monitor)
+Documentation=https://github.com/Renato161997/titan-monitor
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/titan-monitor
+Restart=on-failure
+RestartSec=5
+
+# Root only to read RAPL power and the iCUE LINK hub (both root-only files); no capabilities,
+# read-only system, no access to home folders.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target

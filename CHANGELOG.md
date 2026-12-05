@@ -10,6 +10,9 @@
   Windows user.
 - Settings → About shows how much CPU and memory Titan Monitor and its window use.
 - The interface adapts to phones and narrow windows.
+- Linux preview: a small service (Rust, about 1 MB) that reads hwmon, RAPL, AMD and NVIDIA GPUs,
+  network and the iCUE LINK hub, and serves the same interface to the browser. Overview, charts and
+  sensors for now.
 
 ## 1.2.0
 

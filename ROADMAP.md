@@ -10,21 +10,18 @@ cooler is ageing, how a gaming session went, and getting told without having the
 - **Gaming sessions:** full-screen games recorded, summary and comparison with the last session.
 - **Discord alerts:** alerts, cooling warnings and session summaries, with an optional mention.
 
+## Done in 1.3
+
+- **Phone dashboard:** the same interface, read-only, on the local network, with an access code.
+- **Prometheus:** metrics at `/metrics`.
+- **Home Assistant:** MQTT with discovery.
+- **Footprint:** CPU and memory used by Titan Monitor and its window.
+- **Linux preview:** a Rust service with the same interface in the browser.
+
 ## Next
 
-- **Home Assistant:** MQTT with discovery, so sensors appear in Home Assistant without bridges.
-- **Footprint page:** the CPU and memory Titan Monitor itself uses, measured.
-
-## Later
-
-- **Prometheus:** a metrics endpoint for Grafana.
-- **Phone dashboard:** the same interface served on the local network, read-only, with an
-  access code. No app to install.
-
-## Considering
-
-- **Linux and macOS:** a Rust and Tauri version reading `hwmon` on Linux; the interface is
-  already HTML.
+- **Linux:** cooling health, gaming sessions, alerts and MQTT, as on Windows; a .deb package.
+- **macOS:** the same service, if there is interest (sensors need a different approach).
 
 ## Not planned
 
