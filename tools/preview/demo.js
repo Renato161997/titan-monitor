@@ -25,7 +25,7 @@
     for (const k in s) (series[k] = series[k] || []).push(s[k] == null ? null : +s[k].toFixed(1));
   }
   onMessage({ type: "history", t: ts, series });
-  onMessage({ type: "settings", settings: { liquidMax: 45, pumpMin: 600, cpuMax: 95, gpuMax: 85, sound: true, trayMetric: "liquid", pumpHeader: "", autoUpdate: true, language: "auto", sessionNotify: true, discordUrl: "https://discord.com/api/webhooks/123456789/abcdef", discordUser: "277846807621402624", discordAlerts: true, discordSessions: false } });
+  onMessage({ type: "settings", settings: { liquidMax: 45, pumpMin: 600, cpuMax: 95, gpuMax: 85, sound: true, trayMetric: "liquid", pumpHeader: "", autoUpdate: true, language: "auto", sessionNotify: true, discordUrl: "https://discord.com/api/webhooks/0000/example", discordUser: "", discordAlerts: true, discordSessions: false } });
   onMessage({ type: "app", update: { current: "1.0.0", state: q.get("update") || "uptodate", latest: "1.1.0", notes: "- Smoother charts.\n- Pump reading fix.", url: "", error: "", auto: true }, repairing: false });
 
   const weeks = [...Array(12)].map((_, i) => now - (11 - i) * 7 * 86400000);
