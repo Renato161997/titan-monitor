@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0
+
+- Phone and browser dashboard: the same interface, read-only, from any device on the local network,
+  protected by an access code. Allowed through the Windows firewall on private networks only.
+- Prometheus metrics at `/metrics` on the same address (bearer token: the access code).
+- Home Assistant: readings published over MQTT with discovery, so the sensors appear by themselves;
+  the device goes unavailable when the PC shuts down. The broker password is encrypted for the
+  Windows user.
+- Settings → About shows how much CPU and memory Titan Monitor and its window use.
+- The interface adapts to phones and narrow windows.
+
 ## 1.2.0
 
 - Cooling health: compares, at the same CPU load, how far the liquid rises above the room, how far
