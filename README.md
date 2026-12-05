@@ -54,6 +54,8 @@ details filled in. If the CPU shows no temperature, press **Repair** on the driv
 
 ## Development
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build and contribute, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
 - `src/TitanMon`: the app (.NET Framework 4.8, WinForms + WebView2), interface in `ui/`.
 - `installer`: install, uninstall and `update.ps1`, which installs a verified release and restores
   the previous version if the new one produces no readings within 90 seconds.
