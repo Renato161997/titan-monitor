@@ -1,7 +1,8 @@
 // Sample data for the browser preview (tools/preview/render.py). Not shipped.
 (() => {
   const q = new URLSearchParams(location.search);
-  const hub = q.get("hub") || "ok";
+  const generic = q.get("cooler") === "none";
+  const hub = generic ? "notfound" : q.get("hub") || "ok";
   const driver = q.get("driver") || "ok";
   const now = Date.now();
   const wave = (t, base, amp, period) => base + amp * Math.sin(t / period) + amp * 0.3 * Math.sin(t / (period / 7.3)) + (Math.random() - 0.5) * amp * 0.06;
@@ -10,9 +11,10 @@
     const liquid = hub === "ok" ? wave(t, 31.5, 1.6, 90000) : null;
     return {
       liquid, cpu: driver === "ok" ? wave(t, 58, 9, 40000) : null, gpu: wave(t, 47, 6, 60000),
-      pump: wave(t, 2860, 40, 50000), fans: hub === "ok" ? wave(t, 1180, 90, 70000) : null,
+      pump: generic ? null : wave(t, 2860, 40, 50000), fans: hub === "ok" ? wave(t, 1180, 90, 70000) : null,
       cpuLoad: Math.max(2, wave(t, 22, 16, 30000)), gpuLoad: Math.max(1, wave(t, 18, 14, 45000)),
       cpuPower: driver === "ok" ? wave(t, 48, 14, 30000) : null, gpuPower: wave(t, 62, 30, 45000), ram: 31,
+      netDown: Math.max(0, wave(t, 38e6, 30e6, 20000)), netUp: Math.max(0, wave(t, 4e6, 3e6, 26000)),
     };
   }
 
@@ -30,15 +32,19 @@
   const board = [
     { name: "CPU Fan", source: "Scheda madre", rpm: 712 },
     { name: "Chassis Fan #1", source: "Scheda madre", rpm: 655 },
-    { name: "AIO Pump", source: "Scheda madre", rpm: 2861 },
-  ];
+  ].concat(generic ? [] : [{ name: "AIO Pump", source: "Scheda madre", rpm: 2861 }]);
 
   function tick() {
     const at = Date.now(), s = sample(at);
     onMessage({
       type: "tick", t: at, driver,
-      hub: { state: hub, detail: "", firmware: hub === "ok" ? "2.6.201" : "", name: "Corsair TITAN 360 RX RGB", pumpSource: hub === "ok" ? "hub" : "AIO Pump", board: "ASUS TUF GAMING B650M-PLUS" },
-      cooler: { liquid: s.liquid, pump: Math.round(s.pump), fans: s.fans && Math.round(s.fans) },
+      hub: { state: hub, detail: "", firmware: hub === "ok" ? "2.6.201" : "", name: "Corsair TITAN 360 RX RGB", pumpSource: hub === "ok" ? "hub" : "AIO Pump", board: "ASUS TUF GAMING B650M-PLUS", seen: !generic },
+      cooler: { liquid: s.liquid, pump: s.pump && Math.round(s.pump), fans: s.fans && Math.round(s.fans) },
+      net: {
+        name: "Ethernet", kind: "Ethernet", down: Math.round(s.netDown), up: Math.round(s.netUp), link: 2.5e9,
+        rx: 4.82e9, tx: 6.1e8,
+        adapters: [{ name: "Ethernet", kind: "Ethernet", primary: true, down: s.netDown, up: s.netUp }],
+      },
       cpu: { name: "AMD Ryzen 7 7800X3D", temp: s.cpu, load: Math.round(s.cpuLoad), power: s.cpuPower, clock: driver === "ok" ? 4950 : null, voltage: driver === "ok" ? 1.138 : null },
       gpu: { name: "GeForce RTX 4070", temp: s.gpu, hot: s.gpu + 9, load: Math.round(s.gpuLoad), power: s.gpuPower, clock: 2535, fan: 0, vramUsed: 2210, vramTotal: 12282 },
       ram: { used: 19.6, total: 63.2, load: 31 },
@@ -56,6 +62,9 @@
         { g: "Scheda madre", l: "Motherboard", v: 36, u: "°C" }, { g: "Scheda madre", l: "VRM MOS", v: 44, u: "°C" },
         { g: "Disco Samsung SSD 980 PRO 1TB", l: "Temperatura", v: 46, u: "°C" },
         { g: "Disco Samsung SSD 980 PRO 1TB", l: "Spazio occupato", v: 78, u: "%" },
+        { g: "Rete Ethernet", l: "Download", v: s.netDown / 1e6, u: "Mb/s" },
+        { g: "Rete Ethernet", l: "Upload", v: s.netUp / 1e6, u: "Mb/s" },
+        { g: "Rete Ethernet", l: "Velocità collegamento", v: 2500, u: "Mb/s" },
       ],
       alerts: q.get("alerts") ? [
         { t: at - 600000, sev: "warning", title: "GPU calda", msg: "86 °C, oltre la soglia di 85 °C." },

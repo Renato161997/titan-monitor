@@ -10,7 +10,7 @@ namespace TitanMon
         public const int Capacity = 3600;
 
         public static readonly string[] Keys =
-            { "cpu", "gpu", "liquid", "pump", "fans", "cpuLoad", "gpuLoad", "cpuPower", "gpuPower", "ram" };
+            { "cpu", "gpu", "liquid", "pump", "fans", "cpuLoad", "gpuLoad", "cpuPower", "gpuPower", "ram", "netDown", "netUp" };
 
         readonly Dictionary<string, double[]> _data = Keys.ToDictionary(k => k, k => new double[Capacity]);
         readonly DateTime[] _time = new DateTime[Capacity];
@@ -32,6 +32,8 @@ namespace TitanMon
                 Put("cpuPower", s.CpuPower);
                 Put("gpuPower", s.GpuPower);
                 Put("ram", s.RamLoad);
+                Put("netDown", s.Net?.Down);
+                Put("netUp", s.Net?.Up);
                 _head = (_head + 1) % Capacity;
                 if (_count < Capacity) _count++;
             }
@@ -53,7 +55,7 @@ namespace TitanMon
                     foreach (var k in Keys)
                     {
                         var v = _data[k][at];
-                        series[k][i] = double.IsNaN(v) ? (double?)null : Math.Round(v, 1);
+                        series[k][i] = double.IsNaN(v) ? (double?)null : Math.Round(v, v >= 1000 ? 0 : 1);
                     }
                 }
                 return new Dictionary<string, object> { ["type"] = "history", ["t"] = times, ["series"] = series };

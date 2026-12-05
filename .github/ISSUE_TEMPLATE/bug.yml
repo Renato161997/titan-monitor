@@ -1,0 +1,33 @@
+name: Bug report
+description: Something is wrong or a sensor is missing.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The quickest way is the report button in the app (*Impostazioni → Segnala un problema*, or the tray menu): it fills in the system details for you.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected, what you saw instead, and how to make it happen again.
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System details
+      description: Filled in by the app. Otherwise list Titan Monitor version, Windows version, CPU, GPU, motherboard and cooler.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: cooler
+    attributes:
+      label: Cooler
+      placeholder: e.g. Corsair TITAN 360 RX RGB, Arctic Liquid Freezer III, Noctua NH-D15
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images here, for example the Sensors page.

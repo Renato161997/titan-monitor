@@ -34,7 +34,7 @@
   </nav>
   <div class="side-foot">
     <div class="status">
-      <div class="name" id="hubName">Corsair TITAN</div>
+      <div class="name" id="hubName">Sensori</div>
       <div class="state"><i class="dot" id="hubDot"></i><span id="hubState">In attesa</span></div>
     </div>
     <div class="version"><span id="version"></span><button class="pill" id="updatePill" hidden>Aggiorna</button></div>
@@ -68,7 +68,7 @@
   <div class="scroll">
     <section class="page on" id="panoramica">
       <div class="grid">
-        <article class="card s12">
+        <article class="card s12" id="coolerCard">
           <div class="card-head">
             <h2 id="coolerName">Corsair TITAN</h2>
             <span class="chip" id="coolerChip">In attesa</span>
@@ -115,7 +115,18 @@
           <div class="bar"><i id="ramBar" style="background: var(--ram)"></i></div>
           <div class="foot"><span id="ramFree"></span><span id="ramLoad"></span></div>
         </article>
-        <article class="card s8">
+        <article class="card s8 net">
+          <div class="card-head"><h2>Rete</h2><span class="hint" id="netHint"></span></div>
+          <div class="net-body">
+            <div class="net-stats">
+              <div><div class="label"><i class="arrow" style="background:var(--down)"></i>Download</div><div class="v" id="netDown">–</div></div>
+              <div><div class="label"><i class="arrow" style="background:var(--up)"></i>Upload</div><div class="v" id="netUp">–</div></div>
+              <div class="foot" id="netTotal"></div>
+            </div>
+            <div class="spark" id="netSpark"></div>
+          </div>
+        </article>
+        <article class="card s12">
           <div class="card-head"><h2>Dischi</h2><span class="hint" id="diskHint"></span></div>
           <div id="disks"></div>
         </article>
@@ -129,13 +140,17 @@
           <div class="chart" id="chTemp"></div>
         </article>
         <article class="card s4" id="fanList"></article>
-        <article class="card s12">
+        <article class="card s12" id="rpmCard">
           <div class="card-head"><h2>Velocità</h2><div class="legend" id="lgRpm"></div></div>
           <div class="chart" id="chRpm"></div>
         </article>
         <article class="card s12">
           <div class="card-head"><h2>Carico e potenza</h2><div class="legend" id="lgLoad"></div></div>
           <div class="chart" id="chLoad"></div>
+        </article>
+        <article class="card s12">
+          <div class="card-head"><h2>Rete</h2><div class="legend" id="lgNet"></div></div>
+          <div class="chart" id="chNet"></div>
         </article>
       </div>
     </section>
@@ -147,7 +162,7 @@
     <section class="page" id="avvisi">
       <div class="grid">
         <article class="card s7">
-          <div class="card-head"><h2>Soglie</h2><span class="hint">Avviso dopo 5 s (pompa) o 10 s</span></div>
+          <div class="card-head"><h2>Soglie</h2><span class="hint" id="rulesHint">Avviso dopo 5 s (pompa) o 10 s</span></div>
           <div id="rules"></div>
         </article>
         <article class="card s5">
@@ -161,7 +176,7 @@
       <div class="grid">
         <article class="card s7">
           <div class="card-head"><h2>Generali</h2></div>
-          <div class="set">
+          <div class="set" id="trayRow">
             <div><div class="t">Icona nell'area di notifica</div><div class="d">Il valore mostrato accanto all'orologio.</div></div>
             <div class="ctl seg" id="trayMetric"><button data-v="liquid">Liquido</button><button data-v="cpu">CPU</button></div>
           </div>
@@ -170,7 +185,7 @@
             <label class="switch"><input type="checkbox" id="sound"><i></i></label>
           </div>
           <div class="set">
-            <div><div class="t">Giri della pompa</div><div class="d">Se il hub non è collegato, da quale connettore della scheda madre leggerli.</div></div>
+            <div><div class="t">Pompa del dissipatore a liquido</div><div class="d">Il connettore della scheda madre a cui è collegata, se non c'è un hub Corsair.</div></div>
             <div class="ctl"><select id="pumpHeader"></select></div>
           </div>
         </article>
@@ -196,8 +211,12 @@
         <article class="card s5">
           <div class="card-head"><h2>Informazioni</h2></div>
           <div class="kv"><span>Scheda madre</span><b id="infoBoard">–</b></div>
-          <div class="kv"><span>Firmware hub</span><b id="infoFw">–</b></div>
-          <div class="kv"><span>Codice sorgente</span><b><a href="#" id="repoLink" style="color: var(--liquid)">GitHub</a></b></div>
+          <div class="kv" id="fwRow"><span>Firmware hub</span><b id="infoFw">–</b></div>
+          <div class="kv"><span>Pagina del progetto</span><b><a href="#" id="repoLink" class="link">GitHub</a></b></div>
+          <div class="set report">
+            <div><div class="t">Qualcosa non va?</div><div class="d">Apre una segnalazione su GitHub con i dati del PC già compilati.</div></div>
+            <div class="ctl"><button class="btn" id="reportBtn">Segnala un problema</button></div>
+          </div>
         </article>
       </div>
     </section>

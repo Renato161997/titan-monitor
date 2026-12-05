@@ -7,6 +7,26 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     exit
 }
 
+# Windows keeps the old executable's icon in its cache: point the shortcuts at the
+# new one again and rebuild the cache.
+function Update-Icons($exe) {
+    $shell = New-Object -ComObject WScript.Shell
+    $places = @(
+        (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'),
+        [Environment]::GetFolderPath('Desktop'),
+        [Environment]::GetFolderPath('CommonDesktopDirectory'),
+        [Environment]::GetFolderPath('Programs'))
+    foreach ($dir in $places) {
+        Get-ChildItem $dir -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
+            try {
+                $l = $shell.CreateShortcut($_.FullName)
+                if ($l.TargetPath -ieq $exe) { $l.IconLocation = "$exe,0"; $l.Save() }
+            } catch { }
+        }
+    }
+    try { Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden -Wait } catch { }
+}
+
 $dest = Join-Path $env:ProgramFiles 'TitanMon'
 $exe  = Join-Path $dest 'TitanMon.exe'
 $user = "$env:USERDOMAIN\$env:USERNAME"
@@ -46,10 +66,12 @@ Register-ScheduledTask -TaskName 'TitanMon Apri' -Force -Settings $settings -Pri
     -Action (New-ScheduledTaskAction -Execute $exe -WorkingDirectory $dest) | Out-Null
 
 $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Titan Monitor.lnk'
+Remove-Item $lnk -ErrorAction SilentlyContinue
 $sh = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $sh.TargetPath = $exe; $sh.WorkingDirectory = $dest; $sh.IconLocation = "$exe,0"
-$sh.Description = 'Corsair TITAN, CPU e GPU'
+$sh.Description = 'Temperature, ventole e carico di CPU, GPU e dissipatore'
 $sh.Save()
+Update-Icons $exe
 
 # Voce in "App installate", con la disinstallazione.
 $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\TitanMon'

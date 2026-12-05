@@ -13,6 +13,7 @@ namespace TitanMon.Sensors
         static readonly TimeSpan SlowInterval = TimeSpan.FromSeconds(30);
 
         readonly IcueLinkReader _hub = new IcueLinkReader();
+        readonly NetworkMonitor _net = new NetworkMonitor();
         readonly object _gate = new object();
         Computer _computer;
         Thread _thread;
@@ -23,6 +24,8 @@ namespace TitanMon.Sensors
         DateTime _driverAt = DateTime.MinValue;
 
         public volatile string PumpHeader = "";
+        /// <summary>A Corsair hub has been seen on this PC at least once.</summary>
+        public volatile bool CoolerSeen;
         public event Action<Snapshot> Updated;
 
         public void Start()
@@ -123,8 +126,12 @@ namespace TitanMon.Sensors
             }
 
             ApplyHub(_hub.Poll(), s);
+            if (s.Hub != HubState.NotFound) CoolerSeen = true;
             if (s.PumpRpm.HasValue) s.PumpSource = "hub";
             else ApplyBoardPump(s);
+            s.CoolerSeen = CoolerSeen;
+
+            ReadNetwork(s);
 
             if (DateTime.UtcNow >= _driverAt)
             {
@@ -260,12 +267,31 @@ namespace TitanMon.Sensors
             var chosen = PumpHeader;
             Fan pump = !string.IsNullOrEmpty(chosen)
                 ? headers.FirstOrDefault(f => f.Name == chosen)
-                : headers.FirstOrDefault(f => f.Name.IndexOf("pump", StringComparison.OrdinalIgnoreCase) >= 0)
-                  // An AIO pump spins far faster than case fans: the fastest header above 1800 rpm.
-                  ?? headers.Where(f => f.Rpm >= 1800).OrderByDescending(f => f.Rpm).FirstOrDefault();
+                : headers.FirstOrDefault(f => f.Name.IndexOf("pump", StringComparison.OrdinalIgnoreCase) >= 0);
+            // An AIO pump spins far faster than case fans. Guess by speed only on a PC known to
+            // have a liquid cooler, or a fast case fan would be shown as a pump.
+            if (pump == null && string.IsNullOrEmpty(chosen) && CoolerSeen)
+                pump = headers.Where(f => f.Rpm >= 1800).OrderByDescending(f => f.Rpm).FirstOrDefault();
             if (pump == null) return;
             s.PumpRpm = pump.Rpm;
             s.PumpSource = pump.Name;
+        }
+
+        void ReadNetwork(Snapshot s)
+        {
+            List<NetAdapter> adapters;
+            try { adapters = _net.Poll(); } catch { return; }
+            s.Adapters.AddRange(adapters);
+            s.Net = adapters.FirstOrDefault(a => a.Primary);
+            s.NetSessionDown = _net.SessionDown;
+            s.NetSessionUp = _net.SessionUp;
+            foreach (var a in adapters)
+            {
+                var group = "Rete " + a.Name;
+                s.Details.Add(new Reading(group, "Download", a.Down / 1e6, "Mb/s"));
+                s.Details.Add(new Reading(group, "Upload", a.Up / 1e6, "Mb/s"));
+                if (a.LinkSpeed.HasValue) s.Details.Add(new Reading(group, "Velocità collegamento", a.LinkSpeed / 1e6, "Mb/s"));
+            }
         }
 
         static void ApplyHub(IcueReading r, Snapshot s)

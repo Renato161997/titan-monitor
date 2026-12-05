@@ -45,6 +45,7 @@ namespace TitanMon
             var menu = new ContextMenuStrip();
             menu.Items.Add("Apri", null, (s, e) => ShowWindow());
             menu.Items.Add("Impostazioni", null, (s, e) => ShowWindow("impostazioni"));
+            menu.Items.Add("Segnala un problema", null, (s, e) => Report.Open(_last));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Esci", null, (s, e) => ExitThread());
             _tray.ContextMenuStrip = menu;
@@ -55,6 +56,7 @@ namespace TitanMon
 
             _alerts.Fired += OnAlert;
             _sensors.PumpHeader = _settings.PumpHeader;
+            _sensors.CoolerSeen = _settings.CoolerSeen;
             _sensors.Updated += snap => OnUi(() => OnSnapshot(snap));
             _sensors.Start();
 
@@ -72,6 +74,11 @@ namespace TitanMon
         {
             _last = s;
             _history.Add(s);
+            if (s.CoolerSeen && !_settings.CoolerSeen)
+            {
+                _settings.CoolerSeen = true;
+                _settings.Save();
+            }
             _alerts.Evaluate(s, _settings);
             UpdateTray(s);
             _updater.Tick();
@@ -191,6 +198,9 @@ namespace TitanMon
                     break;
                 case "driver":
                     RepairDriver();
+                    break;
+                case "report":
+                    Report.Open(_last);
                     break;
             }
         }

@@ -33,7 +33,13 @@ namespace TitanMon
             var area = Screen.PrimaryScreen.WorkingArea;
             ClientSize = new Size(Math.Min(1360, area.Width - 80), Math.Min(860, area.Height - 80));
             MinimumSize = new Size(980, 660);
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            // From the embedded .ico, so the taskbar gets the large frame instead of a scaled 32 px one.
+            try
+            {
+                using (var ico = typeof(MainWindow).Assembly.GetManifestResourceStream("app.ico"))
+                    Icon = new Icon(ico);
+            }
+            catch { }
 
             _web.Dock = DockStyle.Fill;
             _web.DefaultBackgroundColor = Background;

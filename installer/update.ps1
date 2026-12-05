@@ -18,6 +18,26 @@ function Copy-Tree($from, $to) {
     if ($LASTEXITCODE -ge 8) { throw "robocopy ${from} -> ${to}: exit ${LASTEXITCODE}" }
 }
 
+# Windows keeps the old executable's icon in its cache: point the shortcuts at the
+# new one again and rebuild the cache.
+function Update-Icons($exe) {
+    $shell = New-Object -ComObject WScript.Shell
+    $places = @(
+        (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'),
+        [Environment]::GetFolderPath('Desktop'),
+        [Environment]::GetFolderPath('CommonDesktopDirectory'),
+        [Environment]::GetFolderPath('Programs'))
+    foreach ($dir in $places) {
+        Get-ChildItem $dir -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
+            try {
+                $l = $shell.CreateShortcut($_.FullName)
+                if ($l.TargetPath -ieq $exe) { $l.IconLocation = "$exe,0"; $l.Save() }
+            } catch { }
+        }
+    }
+    try { Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden -Wait } catch { }
+}
+
 function Start-App { Start-ScheduledTask -TaskName 'TitanMon' -ErrorAction SilentlyContinue }
 
 try {
@@ -40,6 +60,7 @@ try {
     while ((Get-Date) -lt $deadline -and -not (Test-Path $health)) { Start-Sleep -Seconds 2 }
     if (Test-Path $health) {
         Log "healthy"
+        Update-Icons (Join-Path $Target 'TitanMon.exe')
         Remove-Item $Source -Recurse -Force -ErrorAction SilentlyContinue
         exit 0
     }
