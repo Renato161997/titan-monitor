@@ -1,0 +1,57 @@
+name: build
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v*']
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      # The repository uses SHA-256 objects: actions/checkout cannot fetch by commit id.
+      - name: Clone
+        shell: pwsh
+        run: git clone --depth 1 -b "$env:REF" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+        env:
+          REF: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build and package
+        shell: pwsh
+        run: ./tools/package.ps1 -Version 0.0.${{ github.run_number }}
+      - name: Self-test (loads every dependency, reads the sensors once)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist -Recurse -Filter TitanMon.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '--selftest' -Wait -PassThru
+          Get-Content (Join-Path $env:TEMP 'titanmon-selftest.json')
+          if ($p.ExitCode -ne 0) { throw "self-test exit $($p.ExitCode)" }
+      - name: Interface preview
+        shell: pwsh
+        run: |
+          pip install playwright > $null
+          python tools/preview/render.py dist/preview
+        continue-on-error: true
+      - name: Publish the preview to the ci-preview branch
+        if: github.event_name == 'push'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          if (-not (Test-Path dist/preview)) { exit 0 }
+          New-Item -ItemType Directory pv | Out-Null
+          Copy-Item dist/preview/*.png pv/
+          Set-Location pv
+          git init -q --object-format=sha256 -b ci-preview
+          git config user.name "ci"; git config user.email "actions@users.noreply.github.com"
+          git add -A; git commit -qm "preview $env:GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TitanMon-ci
+          path: |
+            dist/*.zip
+            dist/preview/*.png

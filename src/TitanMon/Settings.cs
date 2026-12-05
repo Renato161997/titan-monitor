@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+
+namespace TitanMon
+{
+    public sealed class Settings
+    {
+        public double LiquidMax = 45;
+        public double CpuMax = 95;
+        public double GpuMax = 85;
+        public double PumpMin = 600;
+        public bool Sound = true;
+        public string TrayMetric = "liquid";
+        public string PumpHeader = "";
+        public bool AutoUpdate = true;
+        public string SkipVersion = "";
+
+        static readonly string Dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TitanMon");
+        static string FilePath => Path.Combine(Dir, "settings.ini");
+
+        public static Settings Load()
+        {
+            var s = new Settings();
+            try
+            {
+                if (!File.Exists(FilePath)) return s;
+                var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var line in File.ReadAllLines(FilePath))
+                {
+                    var p = line.Split(new[] { '=' }, 2);
+                    if (p.Length == 2) kv[p[0].Trim()] = p[1].Trim();
+                }
+                s.LiquidMax = Num(kv, "LiquidMax", s.LiquidMax, 25, 70);
+                s.CpuMax = Num(kv, "CpuMax", s.CpuMax, 50, 110);
+                s.GpuMax = Num(kv, "GpuMax", s.GpuMax, 50, 100);
+                s.PumpMin = Num(kv, "PumpMin", s.PumpMin, 0, 5000);
+                s.Sound = Bool(kv, "Sound", s.Sound);
+                s.AutoUpdate = Bool(kv, "AutoUpdate", s.AutoUpdate);
+                if (kv.TryGetValue("TrayMetric", out var m)) s.TrayMetric = m == "cpu" ? "cpu" : "liquid";
+                if (kv.TryGetValue("PumpHeader", out var h)) s.PumpHeader = h;
+                if (kv.TryGetValue("SkipVersion", out var v)) s.SkipVersion = v;
+            }
+            catch { }
+            return s;
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                var c = CultureInfo.InvariantCulture;
+                File.WriteAllLines(FilePath, new[]
+                {
+                    "LiquidMax=" + LiquidMax.ToString(c),
+                    "CpuMax=" + CpuMax.ToString(c),
+                    "GpuMax=" + GpuMax.ToString(c),
+                    "PumpMin=" + PumpMin.ToString(c),
+                    "Sound=" + (Sound ? "1" : "0"),
+                    "TrayMetric=" + TrayMetric,
+                    "PumpHeader=" + PumpHeader,
+                    "AutoUpdate=" + (AutoUpdate ? "1" : "0"),
+                    "SkipVersion=" + SkipVersion,
+                });
+            }
+            catch { }
+        }
+
+        public static double Clamp(double v, double lo, double hi) => Math.Max(lo, Math.Min(hi, v));
+
+        static double Num(Dictionary<string, string> kv, string key, double fallback, double lo, double hi) =>
+            kv.TryGetValue(key, out var raw) && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+                ? Clamp(v, lo, hi) : fallback;
+
+        static bool Bool(Dictionary<string, string> kv, string key, bool fallback) =>
+            kv.TryGetValue(key, out var raw) ? raw == "1" || raw.Equals("true", StringComparison.OrdinalIgnoreCase) : fallback;
+    }
+}
