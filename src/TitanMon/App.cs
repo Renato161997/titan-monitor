@@ -230,22 +230,21 @@ namespace TitanMon
         IEnumerable<object> WebInitial()
         {
             // Called from the web server's thread: snapshot the shared state on the UI thread.
-            var list = new List<object>();
-            var done = new ManualResetEventSlim();
+            var result = new TaskCompletionSource<List<object>>();
             OnUi(() =>
             {
                 try
                 {
-                    list.Add(Payload.PublicSettings(_settings));
-                    list.Add(_history.Export());
+                    var list = new List<object> { Payload.PublicSettings(_settings), _history.Export() };
                     if (_last != null) list.Add(Tick(_last));
                     if (_report != null) list.Add(Payload.Health(_report));
                     list.Add(_sessions.Export());
+                    result.TrySetResult(list);
                 }
-                finally { done.Set(); }
+                catch (Exception e) { result.TrySetException(e); }
             });
-            done.Wait(5000);
-            return list;
+            try { return result.Task.Wait(5000) ? result.Task.Result : new List<object>(); }
+            catch { return new List<object>(); }
         }
 
         string Metrics()

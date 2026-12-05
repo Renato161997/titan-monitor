@@ -137,7 +137,8 @@ namespace TitanMon
                 End(res, 404);
                 return;
             }
-            var file = Path.Combine(UiDir, name);
+            // name is a plain file name (checked above), so this stays inside the ui folder.
+            var file = UiDir + Path.DirectorySeparatorChar + name;
             if (!File.Exists(file)) { End(res, 404); return; }
             if (type.StartsWith("text/html"))
                 res.Headers["Content-Security-Policy"] =

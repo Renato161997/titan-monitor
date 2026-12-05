@@ -30,6 +30,7 @@ namespace TitanMon
         volatile bool _stop;
         Stream _stream;
         TcpClient _tcp;
+        readonly object _writeLock = new object();
 
         const int KeepAlive = 60;
         const int Interval = 10;
@@ -225,7 +226,7 @@ namespace TitanMon
 
         void Write(byte[] data)
         {
-            lock (this) { _stream.Write(data, 0, data.Length); _stream.Flush(); }
+            lock (_writeLock) { _stream.Write(data, 0, data.Length); _stream.Flush(); }
         }
 
         // Discards PINGRESP and anything else the broker sends; detects a closed connection.
