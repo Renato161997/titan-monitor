@@ -63,8 +63,8 @@ namespace TitanMon
                 if (r.Liquid.HasValue) _dayLiquid.Add(r.Liquid.Value);
                 if (r.Cpu.HasValue) _dayCpu.Add(r.Cpu.Value);
 
-                if (IsSteady(r))
-                    _steady.Add(new Steady { Time = r.Time, Power = r.CpuPower.Value, Cpu = r.Cpu, Liquid = r.Liquid, Ambient = r.Ambient, Pump = r.Pump });
+                if (IsSteady(r, out var power))
+                    _steady.Add(new Steady { Time = r.Time, Power = power, Cpu = r.Cpu, Liquid = r.Liquid, Ambient = r.Ambient, Pump = r.Pump });
                 _window.Enqueue(r);
                 while (_window.Count > 4) _window.Dequeue();
                 // Keep about four months of steady minutes.
@@ -80,16 +80,18 @@ namespace TitanMon
             _day = next;
         }
 
-        bool IsSteady(MinuteRow r)
+        bool IsSteady(MinuteRow r, out double power)
         {
-            if (!(r.CpuPower >= MinPower) || !(r.PowerSpread <= 0.35) || !r.Cpu.HasValue) return false;
+            power = r.CpuPower ?? 0;
+            double spread = r.PowerSpread ?? double.MaxValue;
+            if (power < MinPower || spread > 0.35 || !r.Cpu.HasValue) return false;
             if (_window.Count < 4) return false;
             var prev = _window.ToArray();
             for (int i = 0; i < prev.Length; i++)
             {
-                if ((r.Time - prev[i].Time).TotalMinutes != prev.Length - i) return false;
-                var p = prev[i].CpuPower;
-                if (!p.HasValue || Math.Abs(p.Value - r.CpuPower.Value) > r.CpuPower.Value * 0.25) return false;
+                if (Math.Abs((r.Time - prev[i].Time).TotalMinutes - (prev.Length - i)) > 0.5) return false;
+                double p = prev[i].CpuPower ?? double.NaN;
+                if (double.IsNaN(p) || Math.Abs(p - power) > power * 0.25) return false;
             }
             return true;
         }
@@ -166,19 +168,19 @@ namespace TitanMon
                 report.TypicalPower = Median((now.Count >= RecentNeeded ? now : baseline).Select(x => x.Power));
 
                 var monday = DateTime.Now.Date.AddDays(-(((int)DateTime.Now.DayOfWeek + 6) % 7));
-                for (int w = 11; w >= 0; w--) report.Weeks.Add(Json.Epoch(monday.AddDays(-7 * w)));
+                for (int w = 11; w >= 0; w--) report.Weeks.Add(Json.Epoch(monday.AddDays(-7.0 * w)));
 
                 bool waiting = now.Count < RecentNeeded, warn = false;
                 foreach (var (key, f, warnDelta) in defs)
                 {
                     var m = new HealthMetric { Key = key, NowCount = now.Count };
-                    m.Base = Median(baseline.Select(f).Where(v => v.HasValue).Select(v => v.Value));
-                    m.Now = waiting ? null : Median(now.Select(f).Where(v => v.HasValue).Select(v => v.Value));
+                    m.Base = Median(baseline.Select(f).OfType<double>());
+                    m.Now = waiting ? null : Median(now.Select(f).OfType<double>());
                     foreach (var start in report.Weeks)
                     {
                         var from = UnixToLocal(start);
                         m.Weekly.Add(Median(pool.Where(x => x.Time >= from && x.Time < from.AddDays(7))
-                                                .Select(f).Where(v => v.HasValue).Select(v => v.Value)));
+                                                .Select(f).OfType<double>()));
                     }
                     if (!m.Base.HasValue || !m.Now.HasValue) m.Status = "waiting";
                     else if (key == "pump")
