@@ -23,5 +23,6 @@ frequenza e potenza della CPU e per le ventole della scheda madre.
 - `tools/package.ps1 -Version x.y.z`: build e pacchetto in `dist/`.
 - `tools/preview/render.py`: schermate dell'interfaccia con dati di esempio.
 
-Una release si pubblica con un tag `vX.Y.Z`: la GitHub Action compila, prova l'eseguibile e
-allega zip e SHA-256. Le app installate la trovano entro 6 ore.
+Una release si pubblica da **Actions → release → Run workflow** con il numero di versione
+(o con un tag `vX.Y.Z`): compila, prova l'eseguibile, crea il tag e allega zip e SHA-256.
+Le app installate la trovano entro 6 ore. Le novità vanno in `CHANGELOG.md`.
