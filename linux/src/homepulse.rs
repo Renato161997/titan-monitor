@@ -385,10 +385,15 @@ mod tests {
         }
         let table = r.join("proc/self/mountinfo");
         let p = r.display();
+        // A CI runner can itself be mounted on 8:1. Keep test devices
+        // distinct from the host, then exercise the parent guard explicitly.
+        let dev = r.join("srv").metadata().unwrap().dev();
+        let major = libc::major(dev) + 1;
+        let parent = format!("{}:{}", libc::major(dev), libc::minor(dev));
         let rows = format!(
-            "41 25 8:1 / {p}/srv/homenas rw - fuseblk /dev/test rw\n\
-             42 25 8:2 / {p}/srv/homebackup rw - fuseblk /dev/other rw\n\
-             43 25 8:3 / {p}/srv/homelab rw - ext4 /dev/lab rw\n"
+            "41 25 {major}:1 / {p}/srv/homenas rw - fuseblk /dev/test rw\n\
+             42 25 {major}:2 / {p}/srv/homebackup rw - fuseblk /dev/other rw\n\
+             43 25 {major}:3 / {p}/srv/homelab rw - ext4 /dev/lab rw\n"
         );
         fs::write(&table, &rows).unwrap();
         let nas = json!({"total":2_000_000_000_000_u64, "used":800_000_000_000_u64,
@@ -412,6 +417,13 @@ mod tests {
             Some(sample)
         });
         assert!(changed["homenas"].is_null() && changed["homebackup"].is_null());
+        fs::write(
+            &table,
+            rows.replace(&format!("{major}:1"), &parent)
+                .replace(&format!("{major}:2"), &parent),
+        )
+        .unwrap();
+        assert!(read_disks_with(&r, || panic!("parent filesystem"))["homenas"].is_null());
         fs::write(&table, "").unwrap();
         assert!(read_disks_with(&r, || panic!("missing mount"))["homenas"].is_null());
         fs::remove_dir_all(r).unwrap();
