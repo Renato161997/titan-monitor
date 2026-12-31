@@ -1,9 +1,10 @@
-//! Optional storage and HomePulse samples for the local kiosk. No subprocesses,
-//! network requests, user files, or device access. Never attach these to a LAN listener.
+//! Local kiosk readings. No subprocesses, external requests or user files.
+//! Never attach these to a LAN listener.
 use crate::sysfs::root;
 use serde_json::{json, Value};
 use std::fs::{self, File, OpenOptions};
-use std::io::Read;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, TcpStream};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
@@ -51,16 +52,7 @@ impl Panel {
             {
                 return;
             }
-            let mounts = fs::read_to_string(r.join("proc/self/mountinfo")).unwrap_or_default();
-            self.disks = Value::Object(
-                VOLUMES
-                    .iter()
-                    .map(|(name, types)| {
-                        let info = storage(&r, &mounts, name, types).unwrap_or(Value::Null);
-                        (name.to_string(), info)
-                    })
-                    .collect(),
-            );
+            self.disks = read_disks(&r);
         }
         if self.disks.is_null() {
             return;
@@ -87,40 +79,84 @@ impl Panel {
     }
 }
 
-/// A missing disk may leave a perfectly readable directory on the system partition.
-/// Match exactly one mount and the open descriptor, never infer presence from a path.
-fn mounted(table: &str, target: &str, id: &str, types: &[&str]) -> bool {
+/// Require a single mount of a filesystem root. Bind mounts of subtrees,
+/// stacked mounts and leftover directories are not storage devices.
+fn mount<'a>(table: &'a str, target: &str, types: &[&str]) -> Option<(&'a str, &'a str, &'a str)> {
     let mut rows = table
         .lines()
         .filter(|line| line.split_whitespace().nth(4) == Some(target));
-    let Some(row) = rows.next() else {
-        return false;
-    };
+    let row = rows.next()?;
     let mut fields = row.split_whitespace();
-    rows.next().is_none()
-        && fields.next() == Some(id)
-        && fields.nth(2) == Some("/")
-        && row
-            .split_once(" - ")
-            .and_then(|(_, tail)| tail.split_whitespace().next())
-            .is_some_and(|kind| types.contains(&kind))
+    let id = fields.next()?;
+    let device = fields.nth(1)?;
+    let kind = row.split_once(" - ")?.1.split_whitespace().next()?;
+    (rows.next().is_none() && fields.next() == Some("/") && types.contains(&kind))
+        .then_some((id, device, kind))
 }
 
-fn storage(r: &Path, table: &str, name: &str, types: &[&str]) -> Option<Value> {
+fn read_disks(r: &Path) -> Value {
+    read_disks_with(r, || {
+        if r == Path::new("/") && r.join("run/homepulse").is_dir() {
+            local_sample()
+        } else {
+            None
+        }
+    })
+}
+
+fn read_disks_with(r: &Path, sample: impl FnOnce() -> Option<Value>) -> Value {
+    let table = || fs::read_to_string(r.join("proc/self/mountinfo")).unwrap_or_default();
+    let before = table();
     let base = r.join("srv");
-    let target = base.join(name);
+    let parent = base.metadata().ok().map(|m| {
+        let dev = m.dev();
+        format!("{}:{}", libc::major(dev), libc::minor(dev))
+    });
+    let mut disks = json!({});
+    let mut fallback = Vec::new();
+    for (name, types) in VOLUMES {
+        disks[name] = Value::Null;
+        let target = base.join(name);
+        let Some(identity) = mount(&before, &target.to_string_lossy(), types) else {
+            continue;
+        };
+        let (id, dev, kind) = identity;
+        if parent.as_deref().is_none_or(|p| p == dev) {
+            continue;
+        }
+        if let Some(data) = storage(r, &target, id) {
+            disks[name] = data;
+        } else if kind == "fuseblk" {
+            fallback.push((name, types, target, identity));
+        }
+    }
+    // HomePulse also verifies the mount against its open descriptor. Use
+    // its parallel reading only for an existing FUSE mount that stayed put.
+    if !fallback.is_empty() {
+        if let Some(sample) = sample() {
+            let after = table();
+            for (name, types, target, identity) in fallback {
+                if mount(&after, &target.to_string_lossy(), types) == Some(identity) {
+                    if let Some(data) = projected_disk(&sample["volumes"][name]) {
+                        disks[name] = data;
+                    }
+                }
+            }
+        }
+    }
+    disks
+}
+
+fn storage(r: &Path, target: &Path, mount_id: &str) -> Option<Value> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(&target)
+        .open(target)
         .ok()?;
-    if file.metadata().ok()?.dev() == base.metadata().ok()?.dev() {
-        return None;
-    }
     let fd = file.as_raw_fd();
     let info = fs::read_to_string(r.join(format!("proc/self/fdinfo/{fd}"))).ok()?;
     let id = info.lines().find_map(|s| s.strip_prefix("mnt_id:"))?.trim();
-    if !mounted(table, target.to_str()?, id, types) {
+    if id != mount_id {
         return None;
     }
     stats(&file)
@@ -129,11 +165,16 @@ fn storage(r: &Path, table: &str, name: &str, types: &[&str]) -> Option<Value> {
 fn stats(file: &File) -> Option<Value> {
     let mut vfs = std::mem::MaybeUninit::uninit();
     // SAFETY: file owns the descriptor for the whole call. Read only on success.
-    if unsafe { libc::fstatvfs(file.as_raw_fd(), vfs.as_mut_ptr()) } != 0 {
+    if unsafe { libc::fstatfs(file.as_raw_fd(), vfs.as_mut_ptr()) } != 0 {
         return None;
     }
     let st = unsafe { vfs.assume_init() };
-    space(st.f_blocks, st.f_bfree, st.f_bavail, st.f_frsize)
+    let unit = if st.f_frsize > 0 {
+        st.f_frsize
+    } else {
+        st.f_bsize
+    };
+    space(st.f_blocks, st.f_bfree, st.f_bavail, unit as u64)
 }
 
 fn space(blocks: u64, free: u64, available: u64, size: u64) -> Option<Value> {
@@ -144,6 +185,65 @@ fn space(blocks: u64, free: u64, available: u64, size: u64) -> Option<Value> {
     let free = available.checked_mul(size)?;
     let total = blocks.checked_mul(size)?;
     Some(json!({"used":used, "free":free, "total":total}))
+}
+
+fn projected_disk(v: &Value) -> Option<Value> {
+    let total = v["total"].as_u64()?;
+    let used = v["used"].as_u64()?;
+    let free = v["free"].as_u64()?;
+    (total > 0 && total < 1 << 53 && used.checked_add(free)? <= total)
+        .then(|| json!({"used":used,"free":free,"total":total,"source":"homepulse"}))
+}
+
+// Fixed local endpoint. No proxy, redirects, credentials or retries.
+fn local_sample() -> Option<Value> {
+    let deadline = Instant::now() + Duration::from_millis(350);
+    let remaining = || deadline.checked_duration_since(Instant::now());
+    let addr = (Ipv4Addr::LOCALHOST, 8796).into();
+    let mut socket = TcpStream::connect_timeout(&addr, remaining()?).ok()?;
+    socket.set_write_timeout(Some(remaining()?)).ok()?;
+    socket
+        .write_all(
+            b"GET /status.json HTTP/1.0\r\nHost: 127.0.0.1:8796\r\nConnection: close\r\n\r\n",
+        )
+        .ok()?;
+    let mut bytes = Vec::new();
+    let mut buf = [0; 4096];
+    while bytes.len() <= LIMIT as usize {
+        socket.set_read_timeout(Some(remaining()?)).ok()?;
+        let n = socket.read(&mut buf).ok()?;
+        if n == 0 {
+            return decode_sample(&bytes);
+        }
+        bytes.extend_from_slice(&buf[..n]);
+    }
+    None
+}
+
+fn decode_sample(bytes: &[u8]) -> Option<Value> {
+    let (header, body) = std::str::from_utf8(bytes).ok()?.split_once("\r\n\r\n")?;
+    let mut lines = header.lines();
+    let mut status = lines.next()?.split_ascii_whitespace();
+    if !matches!(status.next()?, "HTTP/1.0" | "HTTP/1.1") || status.next()? != "200" {
+        return None;
+    }
+    let mut len = None;
+    for line in lines {
+        let (key, value) = line.split_once(':')?;
+        if key.eq_ignore_ascii_case("transfer-encoding") {
+            return None;
+        }
+        if key.eq_ignore_ascii_case("content-length") {
+            if len.is_some() {
+                return None;
+            }
+            len = Some(value.trim().parse::<usize>().ok()?);
+        }
+    }
+    if len? != body.len() {
+        return None;
+    }
+    serde_json::from_str(body).ok()
 }
 
 fn recent(path: &Path) -> Option<String> {
@@ -261,7 +361,10 @@ mod tests {
     #[test]
     fn exact_mount_only() {
         let row = "41 25 8:1 / /srv/homenas rw shared:123 - ntfs3 /dev/test rw";
-        let check = |s: &str| mounted(s, "/srv/homenas", "41", &["ntfs3", "fuseblk"]);
+        let check = |s: &str| {
+            mount(s, "/srv/homenas", &["ntfs3", "fuseblk"])
+                .is_some_and(|(id, dev, _)| id == "41" && dev == "8:1")
+        };
         assert!(check(row));
         assert!(check(&row.replace("ntfs3", "fuseblk")));
         assert!(!check(&row.replace("41 ", "42 ")));
@@ -270,6 +373,72 @@ mod tests {
         assert!(!check(&format!("{row}\n{row}")));
         assert!(!check(&row.replace("homenas", "homebackup")));
         assert!(!check(""));
+    }
+
+    #[test]
+    fn fuse_capacity_requires_the_same_mount_across_the_read() {
+        let r = std::env::temp_dir().join(format!("titan-fuse-{}", std::process::id()));
+        fs::create_dir(&r).unwrap();
+        fs::create_dir_all(r.join("proc/self")).unwrap();
+        for (name, _) in VOLUMES {
+            fs::create_dir_all(r.join("srv").join(name)).unwrap();
+        }
+        let table = r.join("proc/self/mountinfo");
+        let p = r.display();
+        // A CI runner can itself be mounted on 8:1. Keep test devices
+        // distinct from the host, then exercise the parent guard explicitly.
+        let dev = r.join("srv").metadata().unwrap().dev();
+        let major = libc::major(dev) + 1;
+        let parent = format!("{}:{}", libc::major(dev), libc::minor(dev));
+        let rows = format!(
+            "41 25 {major}:1 / {p}/srv/homenas rw - fuseblk /dev/test rw\n\
+             42 25 {major}:2 / {p}/srv/homebackup rw - fuseblk /dev/other rw\n\
+             43 25 {major}:3 / {p}/srv/homelab rw - ext4 /dev/lab rw\n"
+        );
+        fs::write(&table, &rows).unwrap();
+        let nas = json!({"total":2_000_000_000_000_u64, "used":800_000_000_000_u64,
+                         "free":1_200_000_000_000_u64,"extra":"private"});
+        let backup = json!({"total":5_000_000_000_000_u64,"used":200_000_000_000_u64,
+                            "free":4_800_000_000_000_u64});
+        let sample = json!({"volumes":{"homenas":nas,"homebackup":backup,"homelab":nas}});
+        let disks = read_disks_with(&r, || Some(sample.clone()));
+        assert_eq!(disks["homenas"]["free"], nas["free"]);
+        assert_eq!(disks["homebackup"]["total"], backup["total"]);
+        assert!(disks["homelab"].is_null());
+        assert!(!disks.to_string().contains("private"));
+        assert!(read_disks_with(&r, || None)["homebackup"].is_null());
+        let changed = read_disks_with(&r, || {
+            fs::write(
+                &table,
+                rows.replace("41 25", "61 25")
+                    .replace("homebackup", "elsewhere"),
+            )
+            .unwrap();
+            Some(sample)
+        });
+        assert!(changed["homenas"].is_null() && changed["homebackup"].is_null());
+        fs::write(
+            &table,
+            rows.replace(&format!("{major}:1"), &parent)
+                .replace(&format!("{major}:2"), &parent),
+        )
+        .unwrap();
+        assert!(read_disks_with(&r, || panic!("parent filesystem"))["homenas"].is_null());
+        fs::write(&table, "").unwrap();
+        assert!(read_disks_with(&r, || panic!("missing mount"))["homenas"].is_null());
+        fs::remove_dir_all(r).unwrap();
+    }
+
+    #[test]
+    fn local_json_rejects_redirects_partial_responses_and_invalid_sizes() {
+        let response =
+            "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+        assert_eq!(decode_sample(response.as_bytes()), Some(json!({})));
+        assert!(decode_sample(response.replace("200", "302").as_bytes()).is_none());
+        assert!(decode_sample(response.replace(": 2", ": 3").as_bytes()).is_none());
+        assert!(projected_disk(&json!({"total":10,"used":3,"free":9})).is_none());
+        assert!(projected_disk(&json!({"total":10,"used":-1,"free":2})).is_none());
+        assert!(projected_disk(&json!({"total":10,"free":2})).is_none());
     }
 
     #[test]
