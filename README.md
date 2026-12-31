@@ -91,11 +91,19 @@ detail view. Use HomePulse for PC readings, services and Compose status.
 | HomeBackup | /srv/homebackup | ntfs3 or fuseblk |
 | HomeLab | /srv/homelab | ext4 |
 
-Titan checks the mounted file system every ten seconds using the directory
-descriptor. It never lists any files. Missing or ambiguous mounts remain
-unavailable. The bar uses the same denominator as df, excluding reserved
+Titan checks each mount every ten seconds and reads filesystem statistics
+from the open directory descriptor. It never lists any files. Missing or
+ambiguous mounts remain unavailable. The bar uses the same denominator as df, excluding reserved
 blocks. The detail view shows the reserved space separately. Host mount units
 remain responsible for device identity.
+
+On a local HomePulse installation, if a mounted NTFS-3G disk (`fuseblk`)
+does not return capacity directly, Titan can read the matching capacity from
+`http://127.0.0.1:8796/status.json`. This is one loopback request per refresh
+at most, only with the HomePulse runtime directory present. The client sends
+no sensor data, follows no redirects and limits responses to 64 KiB and 350 ms.
+Only valid byte counts for the same mount ID, device and driver before and
+after the request are used. The next refresh discards a missing reading.
 
 An optional local producer can supply /run/homepulse/status.json with
 services and compose state maps (up, down, degraded or unknown), services.SMB,
