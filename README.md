@@ -52,6 +52,69 @@ The executable is not code-signed, so SmartScreen may show "Windows protected yo
 The app starts at sign-in in the notification area and keeps itself up to date.
 Uninstall it from **Installed apps** or with `Uninstall.cmd`.
 
+## Linux (preview)
+
+A separate service for Linux reads the same sensors (hwmon, RAPL power, AMD and NVIDIA GPUs, network
+and the iCUE LINK hub) and serves the same interface to your browser. It covers the overview, charts
+and sensors for now; cooling health, sessions and alerts are Windows-only.
+
+```sh
+tar xzf titan-monitor-x.y.z-linux-x86_64.tar.gz     # or -linux-aarch64 on a Raspberry Pi / Arm board
+cd titan-monitor-x.y.z-linux-x86_64
+sudo ./install.sh            # systemd service, then open http://127.0.0.1:8765/
+```
+
+It is a single static binary for any x86-64 or 64-bit Arm distribution with systemd. It runs as
+its own `titan-monitor` user; the installer gives that user read access to CPU package power and
+the iCUE LINK hub only. To open it from your phone, set `listen = 0.0.0.0:8765` and a `code` in
+`/etc/titan-monitor.conf`, then restart the service.
+
+**Updates.** A daily timer installs the latest release for your architecture: the download must
+match the release's SHA-256, and if the service does not answer within 30 seconds the previous
+version is put back. Install with `--no-auto-update`, or run
+`sudo systemctl disable --now titan-monitor-update.timer`, to turn it off; update by hand with
+`sudo titan-monitor --update`.
+
+**Small touch displays.** `/kiosk.html` is a single screen made for 800×480 panels (Raspberry Pi
+touch display and similar): temperature, CPU per core, memory, network and disk, tap a tile for
+the last hour, dimmed from 23:00 to 07:00 (a touch wakes it).
+
+**HomePulse on the local Linux kiosk.** When the listener is loopback-only and
+the host has a HomePulse runtime directory or one of the mount directories,
+the kiosk also displays HomeNAS, HomeBackup and HomeLab. Tap a volume to
+compare used, available and reserved space. Switch between volumes in the
+detail view. Use HomePulse for PC readings, services and Compose status.
+
+| Tile | Mount | Accepted file system |
+| --- | --- | --- |
+| HomeNAS | /srv/homenas | ntfs3 or fuseblk |
+| HomeBackup | /srv/homebackup | ntfs3 or fuseblk |
+| HomeLab | /srv/homelab | ext4 |
+
+Titan checks each mount every ten seconds and reads filesystem statistics
+from the open directory descriptor. It never lists any files. Missing or
+ambiguous mounts remain unavailable. The bar uses the same denominator as df, excluding reserved
+blocks. The detail view shows the reserved space separately. Host mount units
+remain responsible for device identity.
+
+On a local HomePulse installation, if a mounted NTFS-3G disk (`fuseblk`)
+does not return capacity directly, Titan can read the matching capacity from
+`http://127.0.0.1:8796/status.json`. This is one loopback request per refresh
+at most, only with the HomePulse runtime directory present. The client sends
+no sensor data, follows no redirects and limits responses to 64 KiB and 350 ms.
+Only valid byte counts for the same mount ID, device and driver before and
+after the request are used. The next refresh discards a missing reading.
+
+An optional local producer can supply /run/homepulse/status.json with
+services and compose state maps (up, down, degraded or unknown), services.SMB,
+lab and smart.foto, smart.homebackup and smart.homelab (ok, fail or unknown).
+SMB describes the service, independently of whether a volume is present.
+Titan reads PC loads and temperatures from /run/homepulse/titan.prom or the
+projected /run/homepulse-pc/sample.json. Only regular, recent samples up to
+64 KiB and 90 seconds old are accepted. Missing readings stay unknown.
+These features need no Docker socket, network sharing or additional permissions.
+Anyone on the local machine with access to the loopback monitor can see them.
+
 ## Problems
 
 Use **Report a problem** in the app's settings or tray menu: it opens a

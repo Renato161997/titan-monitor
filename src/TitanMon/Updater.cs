@@ -168,7 +168,7 @@ namespace TitanMon
             var staging = StagingDir;
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
             Directory.CreateDirectory(staging);
-            var zipPath = Path.Combine(staging, r.ZipName);
+            var zipPath = Path.Combine(staging, Path.GetFileName(r.ZipName));
 
             string expected;
             using (var c = Client())

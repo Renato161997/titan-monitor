@@ -311,3 +311,55 @@ select { height: 34px; padding: 0 30px 0 12px; border-radius: 9px; border: 1px s
 .session .num b .unit { font-size: 11px; }
 .session .num small { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; font-feature-settings: "tnum"; }
 .session .cmp { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+
+/* ── Browser access: read-only ───────────── */
+.remote nav button[data-page="impostazioni"], .remote #updatePill, .remote #repair, .remote #healthReset,
+.remote .version { display: none !important; }
+.remote .rule input, .remote .rule button { pointer-events: none; }
+.remote body { user-select: text; }
+
+/* ── Phones and narrow windows ───────────── */
+@media (max-width: 760px) {
+  :root { --gap: 12px; }
+  body { flex-direction: column; overflow: auto; height: auto; min-height: 100%; }
+  .side {
+    position: sticky; top: 0; z-index: 5; width: auto; flex-direction: row; align-items: center; gap: 6px;
+    padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto;
+  }
+  .brand { padding: 0 4px 0 0; }
+  .brand span, .side-foot { display: none; }
+  nav { flex-direction: row; gap: 2px; }
+  nav button { height: 38px; padding: 0 11px; gap: 0; }
+  nav button > span:not(.count) { display: none; }
+  nav button.on { box-shadow: inset 0 -2px 0 var(--liquid); }
+  main { overflow: visible; }
+  .top { padding: 16px 14px 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; }
+  .scroll { overflow: visible; padding: 0 12px 24px; }
+  .grid > [class*="s"] { grid-column: span 12; }
+  .card { padding: 16px; }
+  .hero, .comp, .net-body { grid-template-columns: 1fr; gap: 18px; }
+  .disk { grid-template-columns: 1fr 60px; }
+  .disk > :last-child { grid-column: span 2; }
+  .rule { grid-template-columns: 1fr auto; }
+  .rule .now { grid-column: span 2; text-align: left; }
+  .event { grid-template-columns: 1fr; gap: 2px; }
+  .sessions { grid-template-columns: 1fr; }
+  .session .nums { grid-template-columns: repeat(2, 1fr); }
+  .metric .vals { gap: 16px; }
+  .health-head, .health-foot { flex-direction: column; align-items: flex-start; }
+  .fields { flex-wrap: wrap; }
+  .field.small { width: 100%; }
+}
+
+/* ── Network access and MQTT ─────────────── */
+.btn.small { height: 26px; padding: 0 10px; font-size: 12px; margin-left: 8px; }
+.field.tiny { width: 84px; height: 28px; text-align: right; }
+.fields.wrap { flex-wrap: wrap; margin-top: 4px; }
+.fields.wrap #mqttHost { flex: 2 1 200px; }
+.fields.wrap #mqttUser, .fields.wrap #mqttPass { flex: 1 1 140px; }
+.check { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; }
+.sel { user-select: text; font-feature-settings: "tnum"; }
+#webUrls { text-align: right; line-height: 1.6; }
+.note { margin-top: 10px; color: var(--muted); font-size: 12px; }
+.fields.wrap .field.tiny { height: 34px; }

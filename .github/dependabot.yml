@@ -7,6 +7,13 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /linux
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

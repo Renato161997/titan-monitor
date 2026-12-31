@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Titan Monitor
+Comment=CPU, GPU, cooler and network monitor
+Exec=xdg-open http://127.0.0.1:8765/
+Icon=titan-monitor
+Categories=System;Monitor;
+Terminal=false

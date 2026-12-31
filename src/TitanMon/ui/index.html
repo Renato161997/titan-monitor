@@ -247,20 +247,45 @@
           </div>
         </article>
         <article class="card s5">
-          <div class="card-head"><h2 data-t="set.driver"></h2><span class="chip" id="drvChip"></span></div>
+          <div class="card-head"><h2 data-t="set.info"></h2><span class="chip" id="drvChip"></span></div>
           <div class="set">
-            <div><div class="t">PawnIO</div><div class="d" data-t="set.driverDesc"></div></div>
+            <div><div class="t"><span data-t="set.driver"></span> · PawnIO</div><div class="d" data-t="set.driverDesc"></div></div>
             <div class="ctl"><button class="btn" id="repair2"></button></div>
           </div>
-        </article>
-        <article class="card s5">
-          <div class="card-head"><h2 data-t="set.info"></h2></div>
           <div class="kv"><span data-t="set.board"></span><b id="infoBoard">–</b></div>
           <div class="kv" id="fwRow"><span data-t="set.fw"></span><b id="infoFw">–</b></div>
+          <div class="kv"><span data-t="set.footprint"></span><b id="footprint">–</b></div>
           <div class="kv"><span data-t="set.project"></span><b><a href="#" id="repoLink" class="link">GitHub</a></b></div>
           <div class="set report">
             <div><div class="t" data-t="set.problem"></div><div class="d" data-t="set.problemDesc"></div></div>
             <div class="ctl"><button class="btn" id="reportBtn" data-t="set.report"></button></div>
+          </div>
+        </article>
+        <article class="card s6">
+          <div class="card-head"><h2 data-t="set.web"></h2><span class="chip" id="webChip"></span></div>
+          <div class="set">
+            <div><div class="t" data-t="set.webOn"></div><div class="d" data-t="set.webDesc"></div></div>
+            <label class="switch"><input type="checkbox" id="webEnabled"><i></i></label>
+          </div>
+          <div id="webDetails">
+            <div class="kv"><span data-t="set.webAddr"></span><b id="webUrls" class="sel">–</b></div>
+            <div class="kv"><span data-t="set.webCode"></span><b><span id="webCode" class="sel">–</span> <button class="btn small" id="webNew" data-t="set.webNew"></button></b></div>
+            <div class="kv"><span data-t="set.webPort"></span><b><input id="webPort" class="field tiny" inputmode="numeric" maxlength="5"></b></div>
+            <div class="d note" data-t="set.webNote"></div>
+          </div>
+        </article>
+        <article class="card s6">
+          <div class="card-head"><h2 data-t="set.mqtt"></h2><span class="chip" id="mqttChip"></span></div>
+          <div class="set">
+            <div><div class="t" data-t="set.mqttOn"></div><div class="d" data-t="set.mqttDesc"></div></div>
+            <label class="switch"><input type="checkbox" id="mqttEnabled"><i></i></label>
+          </div>
+          <div class="fields wrap" id="mqttFields">
+            <input id="mqttHost" class="field" spellcheck="false" data-t-ph="set.mqttHost">
+            <input id="mqttPort" class="field tiny" inputmode="numeric" maxlength="5" placeholder="1883">
+            <input id="mqttUser" class="field" spellcheck="false" autocomplete="off" data-t-ph="set.mqttUser">
+            <input id="mqttPass" class="field" type="password" autocomplete="new-password" data-t-ph="set.mqttPass">
+            <label class="check"><input type="checkbox" id="mqttTls"> <span data-t="set.mqttTls"></span></label>
           </div>
         </article>
       </div>

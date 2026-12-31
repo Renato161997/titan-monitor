@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [csharp, javascript-typescript]
+        language: [csharp, javascript-typescript, rust]
     steps:
       # The repository uses SHA-256 objects: actions/checkout cannot fetch it. Pull requests,
       # forks included, are fetched through refs/pull/N/head.
