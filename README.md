@@ -79,6 +79,34 @@ version is put back. Install with `--no-auto-update`, or run
 touch display and similar): temperature, CPU per core, memory, network and disk, tap a tile for
 the last hour, dimmed from 23:00 to 07:00 (a touch wakes it).
 
+**HomePulse on the local Linux kiosk.** When the listener is loopback-only and
+the host has a HomePulse runtime directory or one of the mount directories,
+the kiosk also displays HomeNAS, HomeBackup and HomeLab. Tap a volume to
+compare used, available and reserved space. Switch between volumes in the
+detail view. Use HomePulse for PC readings, services and Compose status.
+
+| Tile | Mount | Accepted file system |
+| --- | --- | --- |
+| HomeNAS | /srv/homenas | ntfs3 or fuseblk |
+| HomeBackup | /srv/homebackup | ntfs3 or fuseblk |
+| HomeLab | /srv/homelab | ext4 |
+
+Titan checks the mounted file system every ten seconds using the directory
+descriptor. It never lists any files. Missing or ambiguous mounts remain
+unavailable. The bar uses the same denominator as df, excluding reserved
+blocks. The detail view shows the reserved space separately. Host mount units
+remain responsible for device identity.
+
+An optional local producer can supply /run/homepulse/status.json with
+services and compose state maps (up, down, degraded or unknown), services.SMB,
+lab and smart.foto, smart.homebackup and smart.homelab (ok, fail or unknown).
+SMB describes the service, independently of whether a volume is present.
+Titan reads PC loads and temperatures from /run/homepulse/titan.prom or the
+projected /run/homepulse-pc/sample.json. Only regular, recent samples up to
+64 KiB and 90 seconds old are accepted. Missing readings stay unknown.
+These features need no Docker socket, network sharing or additional permissions.
+Anyone on the local machine with access to the loopback monitor can see them.
+
 ## Problems
 
 Use **Report a problem** in the app's settings or tray menu: it opens a

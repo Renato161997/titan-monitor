@@ -1,6 +1,7 @@
 //! Titan Monitor for Linux: reads the sensors once a second and serves the same interface as the
 //! Windows app to a browser. Read-only.
 
+mod homepulse;
 mod host;
 mod icue;
 mod net;
@@ -390,6 +391,7 @@ fn main() {
     let mut sensors = sysfs::Sensors::new();
     let mut network = net::Network::default();
     let mut host = host::Host::default();
+    let mut panel = homepulse::Panel::new(cfg.listen.ip().is_loopback());
     let mut hub = icue::Hub::new();
     let mut hub_at = Instant::now() - Duration::from_secs(10);
     let mut hub_last = icue::Reading::default();
@@ -409,6 +411,7 @@ fn main() {
             host: host.read(),
             ..Default::default()
         };
+        panel.attach(&mut snap.host);
         snap.session_rx = network.session_rx;
         snap.session_tx = network.session_tx;
         apply_hub(&mut snap, &hub_last);
