@@ -4,6 +4,10 @@
 
 const K = {
   en: {
+    root: "System", detected: "Mounted", missing: "Not detected", available: "available", reserved: "Reserved",
+    smart: "SMART", fail: "SMART error", ok: "OK", unknown: "Unknown", up: "Active", downState: "Stopped",
+    degraded: "Degraded", services: "Services", lab: "Lab", noSample: "No recent sample",
+    instant: "Live PC", minute: "PC · 1 min average", ram: "PC · RAM only", busy: "in use",
     temp: "Temperature", fan: "Fan", clock: "Clock", memory: "Memory", network: "Network", disk: "Disk",
     close: "Close", offline: "Connection lost, reconnecting…", now: "Now", min: "Min", avg: "Average", max: "Max",
     lastHour: "last hour", cool: "Cool", warm: "Warm", hot: "Hot", uptime: "up {0}",
@@ -11,6 +15,10 @@ const K = {
     down: "Download", upload: "Upload", noTemp: "no sensor",
   },
   it: {
+    root: "Sistema", detected: "Montato", missing: "Non rilevato", available: "liberi", reserved: "Riservato",
+    smart: "SMART", fail: "Errore SMART", ok: "OK", unknown: "Ignoto", up: "Attivo", downState: "Fermo",
+    degraded: "Degradato", services: "Servizi", lab: "Laboratorio", noSample: "Nessun dato recente",
+    instant: "PC in diretta", minute: "PC · media 1 min", ram: "PC · solo RAM", busy: "in uso",
     temp: "Temperatura", fan: "Ventola", clock: "Frequenza", memory: "Memoria", network: "Rete", disk: "Disco",
     close: "Chiudi", offline: "Connessione persa, riconnessione…", now: "Adesso", min: "Min", avg: "Media", max: "Max",
     lastHour: "ultima ora", cool: "Fresco", warm: "Caldo", hot: "Molto caldo", uptime: "acceso da {0}",
@@ -41,7 +49,7 @@ function bytes(b) {
   if (b == null) return "—";
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0, v = b;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
   return `${num(v, v < 10 && i ? 1 : 0)} ${u[i]}`;
 }
 function duration(s) {
@@ -145,8 +153,8 @@ function render(m) {
   $("diskOf").textContent = d ? `${bytes(d.used)} / ${bytes(d.total)}` : "";
   $("diskBar").style.width = `${d?.percent ?? 0}%`;
   $("diskBar").style.background = levelColor(d?.percent ?? 0) || css("--disk");
-  const dt = (m.disks || []).find((x) => x.temp != null);
-  $("diskTemp").textContent = dt ? `${dt.name} · ${num(dt.temp)} °C` : "";
+  $("diskTemp").textContent = d?.free != null ? `${bytes(d.free)} ${k("available")}` : k("missing");
+  renderHome(host);
 
   chart($("sparkCpu"), [{ values: tail(hist.cpuLoad), color: css("--cpu"), fill: true }], { min: 0, max: 100 });
   chart($("sparkRam"), [{ values: tail(hist.ram), color: css("--ram"), fill: true }], { min: 0, max: 100 });
@@ -160,17 +168,130 @@ const DETAIL = {
     extra: (last?.host?.cores || []).length <= 8 ? (last?.host?.cores || []).map((v, i) => [`${k("core")} ${i}`, `${num(v)}%`]) : [] }),
   ram: () => ({ title: k("memory"), sub: last?.ram?.total != null ? `${num(last.ram.used, 1)} / ${num(last.ram.total, 1)} GB` : "", unit: "%", d: 0, series: [{ values: hist.ram, color: css("--ram"), fill: true }], opts: { min: 0, max: 100 } }),
   net: () => ({ title: k("network"), sub: last?.net?.name || "", unit: "", fmt: rate, d: 0, series: [{ values: hist.netDown, color: css("--down"), fill: true }, { values: hist.netUp, color: css("--up") }], opts: { min: 0, span: 8000, fmt: rate }, legend: `↓ ${k("down")}  ↑ ${k("upload")}` }),
-  disk: () => {
-    const d = last?.host?.disk;
-    return { title: k("disk"), sub: "/", static: d ? [[k("used"), bytes(d.used)], [k("free"), bytes(d.free ?? d.total - d.used)], [k("total"), bytes(d.total)], ["%", `${num(d.percent, 1)} %`]] : [] };
-  },
 };
 
+const drives = { homenas: "HomeNAS", homebackup: "HomeBackup", homelab: "HomeLab" };
+const isDrive = (key) => key === "disk" || Object.hasOwn(drives, key);
+const stateLabel = (state) => k(state === "down" ? "downState" : state || "unknown");
+function validDisk(d) {
+  return d && [d.used, d.free, d.total].every(n => Number.isFinite(n) && n >= 0)
+    && d.total > 0 && d.used + d.free <= d.total;
+}
+function diskData(key) {
+  const d = key === "disk" ? last?.host?.disk : last?.host?.volumes?.[key];
+  if (!validDisk(d)) return null;
+  const denominator = d.used + d.free;
+  return { ...d, percent: denominator ? 100 * d.used / denominator : null };
+}
+function renderHome(host) {
+  const home = !!host.volumes;
+  $("shell").classList.toggle("home", home);
+  $("drives").hidden = !home;
+  $("pulseButton").hidden = !home;
+  $("switcher").hidden = !home;
+  document.querySelector(".root .label span").textContent = k("root");
+  if (!home) return;
+  const statuses = Object.values(host.pulse?.services || {});
+  const summary = $("serviceSummary");
+  summary.textContent = statuses.length ? `${statuses.filter(v => v === "up").length}/${statuses.length}` : "";
+  summary.dataset.state = statuses.includes("down") ? "down" : "";
+  for (const key of Object.keys(drives)) {
+    const tile = $(key), d = diskData(key);
+    const fault = d?.smart === "fail", smb = key === "homenas" && host.smb;
+    tile.dataset.state = !d ? "missing" : fault ? "fail" : "";
+    tile.querySelector("b").textContent = d ? bytes(d.free) : k("missing");
+    tile.querySelector("small").textContent = d ? k("available") : "";
+    const bar = tile.querySelector(".bar i");
+    bar.style.width = `${d?.percent ?? 0}%`;
+    bar.style.background = fault ? css("--crit") : levelColor(d?.percent ?? 0) || "";
+    const left = tile.querySelector(".drive-foot span"), right = tile.querySelector("strong");
+    left.textContent = fault ? k("fail") : smb ? "SMB " + stateLabel(smb).toLowerCase() : d ? `${bytes(d.total)} ${k("total").toLowerCase()}` : "—";
+    left.dataset.state = fault ? "fail" : smb || "";
+    right.textContent = d?.percent != null ? `${num(d.percent)}% ${k("busy")}` : "";
+    right.style.color = levelColor(d?.percent ?? 0) || "";
+  }
+}
+
+function textNode(tag, text, state) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (state) node.dataset.state = state;
+  return node;
+}
+function renderCapacity(key) {
+  const d = diskData(key), host = last?.host || {};
+  const root = key === "disk", smb = host.smb || "unknown";
+  const name = root ? k("root") : drives[key];
+  $("capacity").className = "storage-detail " + key;
+  $("sTitle").textContent = name;
+  $("sSub").textContent = !d ? k("missing") : root ? "/" : k("detected");
+  for (const button of $("switcher").children) {
+    button.setAttribute("aria-pressed", String(key === button.dataset.switch));
+  }
+  const health = $("health");
+  health.replaceChildren();
+  if (!d) health.append(textNode("span", k("missing"), "missing"));
+  if (key === "homenas") health.append(textNode("span", "SMB · " + stateLabel(smb), smb));
+  if (d && !root) health.append(textNode("span", d.smart === "fail" ? k("fail") : "SMART · " + k(d.smart || "unknown"), d.smart));
+  if (root) {
+    for (const disk of (last?.disks || []).filter(item => Number.isFinite(item.temp)).slice(0, 3)) {
+      health.append(textNode("span", `${disk.name} · ${num(disk.temp)} °C`));
+    }
+  }
+  const bar = $("capacity").querySelector(".breakdown");
+  bar.hidden = !d;
+  $("capacityKey").replaceChildren();
+  if (d) {
+    bar.firstElementChild.style.width = `${100 * d.used / d.total}%`;
+    bar.lastElementChild.style.width = `${100 * d.free / d.total}%`;
+    const reserve = d.total - d.used - d.free;
+    const rows = [["used", d.used], ["free", d.free]];
+    if (reserve > 0) rows.push(["reserved", reserve]);
+    for (const [label, value] of rows) $("capacityKey").append(textNode("span", k(label) + " " + bytes(value)));
+  }
+  return [[k("used"), bytes(d?.used)], [k("free"), bytes(d?.free)], [k("total"), bytes(d?.total)],
+    ["%", d?.percent != null ? `${num(d.percent, 1)} %` : "—"]];
+}
+function renderPulse() {
+  const pulse = last?.host?.pulse || {}, pc = pulse.pc;
+  $("sTitle").textContent = "HomePulse";
+  $("sSub").textContent = [pc ? k(pc.mode) : "PC · " + k("noSample"),
+    pulse.lab && pulse.lab !== "unknown" ? k("lab") + " · " + stateLabel(pulse.lab) : ""].filter(Boolean).join("   /   ");
+  $("pc").replaceChildren(...["cpu", "gpu", "memory"].map(key => {
+    const row = textNode("div", key === "memory" ? "RAM" : key.toUpperCase());
+    const temp = pc?.[key + "_temp"];
+    const value = Number.isFinite(pc?.[key]) ? num(pc[key]) + "%" : "—";
+    row.append(textNode("strong", value + (Number.isFinite(temp) ? " · " + num(temp) + " °C" : "")));
+    return row;
+  }));
+  for (const id of ["services", "compose"]) {
+    const entries = Object.entries(pulse[id] || {});
+    const label = id === "services" ? k("services") : "Compose";
+    const list = $(id);
+    list.replaceChildren(textNode("h2", label));
+    if (!entries.length) list.append(textNode("p", k("noSample")));
+    for (const [name, state] of entries) {
+      const row = textNode("p", name);
+      row.append(textNode("span", stateLabel(state), state));
+      list.append(row);
+    }
+  }
+}
+
 function drawDetail() {
-  const D = DETAIL[detail]();
-  $("sTitle").textContent = D.title;
-  $("sSub").textContent = [D.sub, ...(D.extra || []).map(([l, v]) => `${l}: ${v}`)].filter(Boolean).join("  ·  ");
-  $("sLegend").textContent = D.legend || (D.series ? k("lastHour") : "");
+  if (!detail) return;
+  const disk = isDrive(detail), pulse = detail === "pulse";
+  $("capacity").hidden = !disk;
+  $("plot").hidden = disk || pulse;
+  $("pulse").hidden = !pulse;
+  $("sStats").hidden = pulse;
+  if (pulse) return renderPulse();
+  const D = disk ? { static: renderCapacity(detail) } : DETAIL[detail]();
+  if (!disk) {
+    $("sTitle").textContent = D.title;
+    $("sSub").textContent = [D.sub, ...(D.extra || []).map(([l, v]) => `${l}: ${v}`)].filter(Boolean).join("  ·  ");
+    $("sLegend").textContent = D.legend || (D.series ? k("lastHour") : "");
+  }
   let cells = D.static;
   if (!cells) {
     const v = D.series[0].values.filter((x) => x != null);
@@ -190,31 +311,68 @@ function drawDetail() {
   canvas.parentElement.style.visibility = D.series ? "" : "hidden";
   if (D.series) chart(canvas, D.series, { ...D.opts, axis: true, fmt: D.opts.fmt || ((x) => num(x)) });
 }
+let previousFocus = null;
+function resetTimer() {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(closeDetail, 45000);
+}
 function openDetail(key) {
+  if (!detail) previousFocus = document.activeElement;
   detail = key;
-  $("sheet").classList.add("on"); $("sheet").setAttribute("aria-hidden", "false");
+  $("sheet").inert = false;
+  $("sheet").classList.add("on");
+  $("sheet").setAttribute("aria-hidden", "false");
+  $("shell").inert = true;
+  drawDetail();
+  $("sheet").scrollTop = 0;
+  $("sClose").focus({preventScroll: true});
   requestAnimationFrame(drawDetail);
-  clearTimeout(closeTimer); closeTimer = setTimeout(closeDetail, 45000);
+  resetTimer();
 }
 function closeDetail() {
+  clearTimeout(closeTimer);
   detail = null;
-  $("sheet").classList.remove("on"); $("sheet").setAttribute("aria-hidden", "true");
+  $("shell").inert = false;
+  $("sheet").classList.remove("on");
+  $("sheet").inert = true;
+  $("sheet").setAttribute("aria-hidden", "true");
+  previousFocus?.focus({preventScroll: true});
 }
 
-// Night: dim 23:00–07:00; a touch wakes the panel for two minutes and is not also taken as a tap.
 function night() {
   const h = new Date().getHours();
   document.body.classList.toggle("night", (h >= 23 || h < 7) && Date.now() > wakeUntil);
 }
-document.addEventListener("pointerdown", (e) => {
-  if (e.pointerType === "mouse") document.body.classList.add("pointer");
-  const wasNight = document.body.classList.contains("night");
+function wake() {
+  const asleep = document.body.classList.contains("night");
   wakeUntil = Date.now() + 120000;
   night();
-  if (wasNight) { e.preventDefault(); return; }
+  if (detail) resetTimer();
+  return asleep;
+}
+let wakeOnly = false;
+document.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse") document.body.classList.add("pointer");
+  wakeOnly = wake();
+});
+document.addEventListener("keydown", (e) => {
+  wakeOnly = false;
+  wake();
+  if (detail && e.key === "Escape") closeDetail();
+  if (detail && e.key === "Tab") {
+    const buttons = [...$("sheet").querySelectorAll("button")].filter(button => button.offsetWidth);
+    const first = buttons[0], end = buttons[buttons.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); end.focus(); }
+    else if (!e.shiftKey && document.activeElement === end) { e.preventDefault(); first.focus(); }
+  }
+});
+document.addEventListener("click", (e) => {
+  if (wakeOnly) { wakeOnly = false; return; }
   const tile = e.target.closest("[data-detail]");
+  const choice = e.target.closest("[data-switch]");
   if (tile) openDetail(tile.dataset.detail);
-  else if (e.target.closest("#sheet")) closeDetail();
+  else if (choice) { detail = choice.dataset.switch; drawDetail(); resetTimer(); }
+  else if (e.target.closest("#sClose") || (detail && !isDrive(detail) && detail !== "pulse" && e.target.closest("#sheet"))) closeDetail();
 });
 
 function push(m) {

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Titan Monitor</title>
 <link rel="icon" href="logo.svg">
 <style>
 :root {
   --bg: #0b0d10; --card: #13161b; --card-2: #171b21; --line: #1f242c; --line-2: #2a303a;
-  --text: #e8ebf0; --text-2: #aab1bd; --muted: #6f7886;
+  --text: #e8ebf0; --text-2: #aab1bd; --muted: #98a6ba;
   --cpu: #6d8cff; --ram: #f07ab8; --down: #38bdf8; --up: #c084fc; --disk: #2ee6c5;
   --ok: #3ccf8e; --warn: #f0a43a; --crit: #f0524f;
   --font: "Segoe UI", system-ui, -apple-system, "Noto Sans", "DejaVu Sans", sans-serif;
@@ -51,7 +51,7 @@ body.offline .dot { background: var(--crit); }
 .gauge .read { position: absolute; left: 0; right: 0; top: 34%; text-align: center; }
 .gauge .read b { display: block; font-size: 52px; font-weight: 650; line-height: 1; }
 .gauge .read b small { font-size: 20px; font-weight: 500; color: var(--text-2); }
-.gauge .read span { color: var(--text-2); font-size: 13px; }
+.gauge .read > span { color: var(--text-2); font-size: 13px; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; width: 100%; margin-top: 6px; }
 .facts div { display: flex; flex-direction: column; }
 .facts span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
@@ -62,7 +62,7 @@ body.offline .dot { background: var(--crit); }
 .sheet.on { transform: none; }
 .sheet header { display: flex; align-items: center; gap: 10px; }
 .sheet h1 { margin: 0; font-size: 20px; font-weight: 650; }
-.sheet .close { margin-left: auto; all: unset; margin-left: auto; padding: 8px 16px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line-2); color: var(--text); font-weight: 600; }
+.sheet .close { all: unset; margin-left: auto; padding: 8px 16px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line-2); color: var(--text); font-weight: 600; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .stats div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
 .stats span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
@@ -75,14 +75,125 @@ body.night .shell, body.night .sheet { filter: brightness(.5); }
 body.offline .shell { opacity: .55; }
 .banner { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); background: var(--crit); color: #fff; padding: 4px 12px; border-radius: 8px; font-weight: 600; display: none; }
 body.offline .banner { display: block; }
+/* HomePulse option. Preserve the larger five-tile layout on ordinary desktops. */
+[hidden] { display: none !important; }
+button:focus-visible { outline: 3px solid #89caff; outline-offset: -3px; }
+body.pointer button { cursor: pointer; }
+button { touch-action: manipulation; }
+.shell.home { grid-template-rows: 44px minmax(0, 1fr) clamp(126px, 30vh, 185px); padding: 4px 12px 12px; gap: 9px; }
+.home .grid, .drives { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.home .tile { padding: 10px 13px; }
+.home .label { font-size: 11px; }
+.home .big { font-size: 30px; }
+.home .cores { height: 15px; margin-top: 1px; }
+.home .spark { margin-top: 2px; min-height: 12px; }
+.home .gauge { max-width: min(226px, 43vh); min-height: 0; flex: 1; }
+.home .gauge .read b { font-size: clamp(32px,8.5vh,48px); }
+.home .gauge .read { top: 35%; }
+.home .facts { margin-top: 0; }
+.home .root .bar { margin: 8px 0; }
+.home #diskTemp { margin-top: 4px; }
+.home .clock { margin-left: 0; }
+.home .top { gap: 10px; }
+.top .meta { flex: 1; }
+.pulse-button, .switcher button { background: var(--card); border: 1px solid var(--line-2); border-radius: 10px; font: 600 14px var(--font); color: var(--text); min-height: 44px; padding: 0 12px; }
+.pulse-button { display: flex; align-items: center; gap: 8px; }
+.pulse-button svg, .drive-head svg { width: 21px; height: 21px; color: var(--disk); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#serviceSummary { font-size: 13px; color: var(--text-2); }
+.homenas { --tone: #46ddc5; }
+.homebackup { --tone: #80aeff; }
+.homelab { --tone: #c39bff; }
+.drive { justify-content: space-between; background: linear-gradient(135deg,color-mix(in srgb,var(--tone) 7%,var(--card)),var(--card) 75%); }
+.drive-head, .drive-foot, .drive-read { display: flex; gap: 8px; align-items: center; }
+.drive-head { color: var(--text); font-weight: 650; font-size: 16px; }
+.drive-head svg { color: var(--tone); }
+.chev { margin-left: auto; font-size: 22px; color: var(--muted); line-height: 1; }
+.drive-read { align-items: baseline; gap: 6px; }
+.drive-read b { font-size: clamp(22px,5.6vh,32px); line-height: 1.15; font-weight: 650; }
+.drive-read small, .drive-foot { color: var(--text-2); font-size: 13px; }
+.drive-foot { justify-content: space-between; }
+.drive-foot strong { font-weight: 600; }
+.drive .bar { margin: 0; height: 7px; }
+.drive .bar i { background: var(--tone); display: block; }
+[data-state="down"], [data-state="fail"] { color: #ff8b89 !important; }
+[data-state="degraded"], [data-state="missing"] { color: #ffc673 !important; }
+[data-state="up"], [data-state="ok"] { color: #62deb0 !important; }
+.drive[data-state="fail"] { border-color: var(--crit); }
+.drive[data-state="missing"] .drive-read b { font-size: 19px; }
+.sheet header { min-width: 0; }
+.sheet .close { min-height: 44px; box-sizing: border-box; flex: none; padding: 10px 20px; font-size: 15px; }
+.sheet h1 { flex: none; }
+.sheet .sub { min-width: 0; }
+.sheet #sStats[hidden] ~ .pulse { grid-row: 2 / -1; }
+.storage-detail { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; justify-content: space-around; gap: 12px; }
+.breakdown { height: 24px; display: flex; overflow: hidden; border-radius: 7px; background: var(--line-2); }
+.breakdown i:first-child, .key span:first-child::before { background: var(--tone,var(--disk)); }
+.breakdown i:last-child, .key span:nth-child(2)::before { background: #61738d; }
+.key, .health { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; font-size: 15px; }
+.key { color: var(--text-2); }
+.key span::before { content: ""; display: inline-block; vertical-align: middle; margin-right: 7px; background: var(--line-2); width: 12px; height: 12px; border-radius: 3px; }
+.health { font-weight: 600; font-size: 17px; }
+.switcher { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; }
+.switcher button { min-height: 52px; background: var(--card-2); }
+.switcher [aria-pressed=true] { border-color: var(--tone,var(--disk)); color: var(--tone,var(--disk)); }
+.pulse { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 12px; }
+.groups, .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.groups { min-height: 0; }
+.pc { grid-template-columns: repeat(3,1fr); }
+.pc div, .groups > div { background: var(--card); border: 1px solid var(--line); padding: 12px 16px; border-radius: 12px; overflow: auto; }
+.pc div { font-size: 14px; color: var(--text-2); }
+.pc strong { display: block; font-size: 26px; color: var(--text); }
+.groups h2 { font-size: 16px; margin: 0 0 6px; }
+.groups p { font-size: 14px; margin: 0; padding: 8px 0; display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line-2); overflow-wrap: anywhere; }
+.groups p span { flex: none; }
+.banner { bottom: 4px; z-index: 6; pointer-events: none; background: #a52e32; }
+@media (max-width: 690px), (max-height: 425px) {
+  html, body { overflow: auto; }
+  .shell { min-width: 0; min-height: 470px; }
+  .shell.home { min-height: 480px; }
+  .sheet { overflow: auto; }
+  .storage-detail, .pulse { min-height: 225px; }
+  .home .label span:last-child, .home .meta { display: none; }
+  .home .clock { margin-left: auto; }
+}
+@media (max-width: 640px) {
+  .shell.home, .shell { height: auto; grid-template-rows: auto; padding: 8px; }
+  .top .meta, .top .dot { display: none; }
+  .top { gap: 6px; }
+  .top .brand, .pulse-button { font-size: 12px; }
+  .top .clock { font-size: 15px; }
+  #serviceSummary { display: none; }
+  .home .grid, .grid { grid-template-columns: 1fr 1fr; grid-template-rows: 205px 135px 135px; }
+  .tile.temp { grid-column: span 2; grid-row: auto; }
+  .gauge { max-width: 160px; }
+  .gauge .read b, .home .gauge .read b { font-size: 30px; }
+  .facts { text-align: center; }
+  .tile, .home .tile { padding: 8px; }
+  .drives { grid-template-columns: 1fr; grid-auto-rows: 120px; }
+  .stats, .switcher { grid-template-columns: 1fr 1fr; }
+  .groups, .pc { grid-template-columns: 1fr; }
+  .pc { gap: 4px; }
+  .pc strong { display: inline; font-size: 18px; float: right; }
+  .pulse, .groups, .storage-detail { display: block; }
+  .pulse > *, .groups > *, .storage-detail > * { margin-bottom: 12px; }
+  .sheet { padding: 10px; }
+  .sheet header { gap: 6px; }
+  .sheet h1 { font-size: 17px; }
+  .sheet .close { padding: 8px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="shell">
+<main class="shell" id="shell">
   <div class="top">
     <span class="dot"></span>
     <div class="brand"><img src="logo.svg" alt="">Titan Monitor</div>
     <div class="meta num" id="meta"></div>
+    <button class="pulse-button" data-detail="pulse" id="pulseButton" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg>
+      <span>HomePulse</span><span id="serviceSummary"></span>
+    </button>
     <div class="clock num" id="clock"></div>
   </div>
   <div class="grid">
@@ -115,20 +226,55 @@ body.offline .banner { display: block; }
       <div class="sub num" id="up"></div>
       <canvas class="spark" id="sparkNet"></canvas>
     </button>
-    <button class="tile" data-detail="disk">
+    <button class="tile root" data-detail="disk">
       <div class="label"><span data-k="disk">Disk</span><span class="num" id="diskOf"></span></div>
       <div class="big num"><span id="disk">—</span><small>%</small></div>
       <div class="bar"><i id="diskBar"></i></div>
-      <div class="sub num" id="diskTemp" style="margin-top: 8px"></div>
+      <div class="sub num" id="diskTemp"></div>
     </button>
   </div>
-</div>
-<section class="sheet" id="sheet" aria-hidden="true">
+  <div class="drives" id="drives" hidden>
+    <button class="tile drive homenas" data-detail="homenas" id="homenas">
+      <span class="drive-head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h1m-1 10h1m4-10h5m-5 10h5"/></svg>HomeNAS<span class="chev" aria-hidden="true">›</span></span>
+      <span class="drive-read num"><b></b><small></small></span>
+      <span class="bar"><i></i></span>
+      <span class="drive-foot"><span></span><strong class="num"></strong></span>
+    </button>
+    <button class="tile drive homebackup" data-detail="homebackup" id="homebackup">
+      <span class="drive-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>HomeBackup<span class="chev" aria-hidden="true">›</span></span>
+      <span class="drive-read num"><b></b><small></small></span>
+      <span class="bar"><i></i></span>
+      <span class="drive-foot"><span></span><strong class="num"></strong></span>
+    </button>
+    <button class="tile drive homelab" data-detail="homelab" id="homelab">
+      <span class="drive-head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/></svg>HomeLab<span class="chev" aria-hidden="true">›</span></span>
+      <span class="drive-read num"><b></b><small></small></span>
+      <span class="bar"><i></i></span>
+      <span class="drive-foot"><span></span><strong class="num"></strong></span>
+    </button>
+  </div>
+</main>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sTitle" aria-hidden="true" inert>
   <header><h1 id="sTitle"></h1><span class="sub" id="sSub"></span><button class="close" id="sClose" data-k="close">Close</button></header>
   <div class="stats" id="sStats"></div>
-  <div class="chart"><canvas id="sChart"></canvas><span class="legend" id="sLegend"></span></div>
+  <div class="storage-detail" id="capacity" hidden>
+    <div class="breakdown" aria-hidden="true"><i></i><i></i></div>
+    <div class="key" id="capacityKey"></div>
+    <div class="health" id="health"></div>
+    <div class="switcher" id="switcher">
+      <button data-switch="disk" data-k="root">System</button>
+      <button data-switch="homenas">HomeNAS</button>
+      <button data-switch="homebackup">HomeBackup</button>
+      <button data-switch="homelab">HomeLab</button>
+    </div>
+  </div>
+  <div class="pulse" id="pulse" hidden>
+    <div class="pc" id="pc"></div>
+    <div class="groups"><div id="services"></div><div id="compose"></div></div>
+  </div>
+  <div class="chart" id="plot"><canvas id="sChart"></canvas><span class="legend" id="sLegend"></span></div>
 </section>
-<div class="banner" id="banner" data-k="offline">Connection lost, reconnecting…</div>
+<div class="banner" role="status" id="banner" data-k="offline">Connection lost, reconnecting…</div>
 <script src="i18n.js"></script>
 <script src="kiosk.js"></script>
 </body>

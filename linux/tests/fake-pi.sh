@@ -17,6 +17,10 @@ w proc/meminfo "$(printf 'MemTotal:        8245000 kB\nMemAvailable:    6184000 
 w proc/loadavg "0.42 0.30 0.25 1/180 1234"
 w proc/uptime "93784.12 300000.00"
 w proc/sys/kernel/hostname "pi5-display"
+# Empty mount-point directories are not storage devices.
+mkdir -p "$root/srv/"{homenas,homebackup,homelab}
+w run/homepulse/status.json '{"services":{"SMB":"up","Demo":"down"},"compose":{"Example":"up"},"internal":"not-for-ui"}'
+w run/homepulse/titan.prom 'titanmon_load_percent{sensor="cpu"} 37.5'
 w sys/class/thermal/thermal_zone0/temp 51350
 w sys/class/hwmon/hwmon2/name pwmfan
 w sys/class/hwmon/hwmon2/fan1_input 3120
@@ -39,6 +43,10 @@ checks = {
     "load average": h["load"] == [0.42, 0.3, 0.25],
     "uptime": h["uptime"] == 93784.12,
     "hostname": h["hostname"] == "pi5-display",
+    "missing mounts": h["volumes"] == {"homenas": None, "homebackup": None, "homelab": None},
+    "SMB separate": h["smb"] == "up",
+    "PC sample": h["pulse"]["pc"] == {"mode":"instant","cpu":37.5},
+    "service sample": h["pulse"]["services"]["Demo"] == "down" and "not-for-ui" not in json.dumps(h),
     "disk": h["disk"] is None or 0 <= h["disk"]["percent"] <= 100,
 }
 bad = [k for k, ok in checks.items() if not ok]
